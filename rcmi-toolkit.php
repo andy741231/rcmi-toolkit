@@ -32,6 +32,9 @@ require_once RCMI_TOOLKIT_PATH . 'includes/class-rcmi-backup-admin.php';
 // See includes/class-rcmi-protected-downloads.php and PROTECTED-DOWNLOADS.md.
 require_once RCMI_TOOLKIT_PATH . 'includes/class-rcmi-protected-downloads.php';
 require_once RCMI_TOOLKIT_PATH . 'includes/class-rcmi-protected-downloads-admin.php';
+
+// Per-page holding pages for logged-out visitors. See UNDER-CONSTRUCTION.md.
+require_once RCMI_TOOLKIT_PATH . 'includes/class-rcmi-under-construction.php';
 register_activation_hook( __FILE__, array( 'RCMI_Analytics', 'activate' ) );
 register_activation_hook( __FILE__, array( 'RCMI_Protected_Downloads', 'activate' ) );
 register_deactivation_hook( __FILE__, array( 'RCMI_Analytics', 'deactivate' ) );
