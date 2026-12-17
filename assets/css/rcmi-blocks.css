@@ -723,6 +723,61 @@ a.rcmi-fc-cta--button:hover{
 .rcmi-fc-grid--layout-horizontal .rcmi-fc{ flex-direction:row; }
 .rcmi-fc-grid--layout-horizontal .rcmi-fc-media{ flex:0 0 42%; min-height:200px; }
 
+/* ------------------------------- half page ------------------------------- */
+/* Single split row: flush image column beside a warm off-white copy panel
+   (heavy heading, filled button CTA, no whole-card link). The card type
+   forces one grid column and the 'half' layout; image side + image column
+   width are per card (--rcmi-fc-image-width, default 50%; the copy panel
+   fills the rest). Mobile always stacks image on top. */
+.rcmi-fc-grid--half{ grid-template-columns:minmax(0,1fr); gap:0; }
+.rcmi-fc-grid--half .rcmi-fc{
+	display:grid;
+	grid-template-columns:var(--rcmi-fc-image-width,50%) minmax(0,1fr);
+	min-height:var(--rcmi-fc-half-height,clamp(300px,38vw,560px));
+	background:var(--rcmi-fc-bg,#f2f0ed);
+	color:var(--rcmi-fc-text,#24252a);
+}
+/* Responsive <img> rules (WP emits height:auto) must not shrink the fill
+   — pin all four dimensions inside the media box. */
+.rcmi-fc-grid--half .rcmi-fc-media img.rcmi-fc-img{
+	position:absolute;
+	inset:0;
+	width:100%;
+	height:100%;
+	min-width:100%;
+	min-height:100%;
+	max-width:100%;
+	max-height:100%;
+	object-fit:cover;
+	object-position:center;
+}
+/* Image-right swaps both the track order and which track is sized —
+   same specificity as the mobile stack rule below, which must stay later
+   in source order to win. */
+.rcmi-fc-grid--half .rcmi-fc--image-right{ grid-template-columns:minmax(0,1fr) var(--rcmi-fc-image-width,50%); }
+.rcmi-fc-grid--half .rcmi-fc--image-right .rcmi-fc-media{ order:1; }
+.rcmi-fc-grid--half .rcmi-fc-body{ justify-content:center; padding:clamp(24px,4.6vw,80px); overflow-wrap:anywhere; }
+.rcmi-fc-grid--half .rcmi-fc-body:only-child{ grid-column:1/-1; }
+.rcmi-fc-grid--half .rcmi-fc-title{
+	font:800 clamp(1.75rem,3.2vw,3.25rem)/1.1 var(--font-body,'Source Sans 3',sans-serif);
+	letter-spacing:-.025em;
+	color:inherit;
+	text-transform:none;
+	margin:0 0 16px;
+}
+.rcmi-fc-grid--half .rcmi-fc-text{
+	font-size:1rem;
+	line-height:1.55;
+	margin:0 0 21px;
+	max-width:58ch;
+	color:var(--rcmi-fc-text,#52565e);
+}
+.rcmi-fc-grid--half .rcmi-fc-cta{ margin-top:0; text-transform:none; letter-spacing:normal; border-radius:0; max-width:100%; padding-inline:1.5em; }
+@media (max-width:700px){
+	.rcmi-fc-grid--half .rcmi-fc{ grid-template-columns:minmax(0,1fr); min-height:0; }
+	.rcmi-fc-grid--half .rcmi-fc .rcmi-fc-media{ order:0; min-height:0; aspect-ratio:4/3; width:100%; }
+}
+
 /* ------------------------------- hover cards ------------------------------- */
 /* Ports of the Codrops HoverEffectIdeas set (tympanus.net), mapped onto our
    shared figure>img+figcaption>.rcmi-fc-cap>.rcmi-fc-title+.rcmi-fc-text
@@ -1456,6 +1511,17 @@ a.rcmi-fc-cta--button:hover{
 /* The stretched-link overlay covers the whole card — it would swallow every
    editor click, so it is inert inside the editor. */
 .editor-styles-wrapper .rcmi-fc .rcmi-fc-link::after{ pointer-events:none; }
+/* Half-page grids preview one card at a time — the selected card, or the
+   first when none is selected. Every saved card still renders on the page;
+   hidden cards stay editable via List View. */
+.editor-styles-wrapper .rcmi-fc-grid--half:has(.rcmi-fc.is-selected) .rcmi-fc:not(.is-selected),
+.editor-styles-wrapper .rcmi-fc-grid--half:not(:has(.rcmi-fc.is-selected)) .rcmi-fc ~ .rcmi-fc{
+	display:none;
+}
+/* Keep the copy at its intrinsic height so a taller grid row doesn't
+   inflate the height slider's measured minimum. border-box makes the
+   measured height include the panel padding. */
+.editor-styles-wrapper .rcmi-fc-grid--half .rcmi-fc-body{ align-self:center; box-sizing:border-box; }
 /* Media pick button fills the media box / figure (same pattern as the
    directory photo button). */
 .rcmi-fc-img-btn{

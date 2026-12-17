@@ -4875,7 +4875,7 @@
 
 	var rcmiFcEffects = [ 'lily', 'sadie', 'layla', 'oscar', 'ruby', 'honey', 'zoe', 'apollo' ];
 	var rcmiFcFormats = [ 'core/bold', 'core/italic' ];
-	var rcmiFcTypes = [ 'content', 'hover', 'icon' ];
+	var rcmiFcTypes = [ 'content', 'hover', 'icon', 'half' ];
 	var rcmiFcType = function ( v ) { return rcmiFcTypes.indexOf( v ) !== -1 ? v : 'content'; };
 
 	// Icon cards use WordPress core's Dashicons font. The full list is read
@@ -4960,6 +4960,8 @@
 		imageAlt:   { type: 'string', default: '' },
 		positionX:  { type: 'number', default: 50 },
 		positionY:  { type: 'number', default: 50 },
+		imageSide:  { type: 'string', default: 'left' },
+		imageWidth: { type: 'number', default: 50 },
 		eyebrow:    { type: 'string', default: '' },
 		title:      { type: 'string', default: '' },
 		text:       { type: 'string', default: '' },
@@ -4983,24 +4985,30 @@
 		var heading = [ 'h2', 'h3', 'h4' ].indexOf( ctx[ 'rcmi/fcHeading' ] ) !== -1 ? ctx[ 'rcmi/fcHeading' ] : 'h3';
 		var isHover = cardType === 'hover';
 		var isIcon = cardType === 'icon';
-		var showImage = ! isIcon && ( isHover || layout !== 'text' );
+		var isHalf = cardType === 'half';
+		var showImage = ! isIcon && ( isHalf || isHover || layout !== 'text' );
 		var iconName = ( attrs.icon || '' ).replace( /^dashicons-/, '' );
 		var posX = attrs.positionX == null ? 50 : attrs.positionX;
 		var posY = attrs.positionY == null ? 50 : attrs.positionY;
-		var ctaStyle = attrs.ctaStyle === 'button' ? 'button' : 'text';
+		var ctaStyle = isHalf || attrs.ctaStyle === 'button' ? 'button' : 'text';
 		var ctaLabel = ( attrs.buttonText || '' ).replace( /<[^>]*>/g, '' ).trim();
 		// CTA mode needs a URL and a non-empty label; a URL alone keeps the
 		// legacy whole-card stretched link. The editor preview uses inert
 		// spans only — real anchors exist in frontend markup — and the
 		// title's DOM stays mounted whether or not a URL is set.
 		var hasCta = !! attrs.url && ctaLabel !== '';
-		var wholeCard = !! attrs.url && ! hasCta;
+		var wholeCard = ! isHalf && !! attrs.url && ! hasCta;
 		var classes = 'rcmi-fc' + ( isHover ? ' rcmi-fc--effect-' + effect : '' )
 			+ ( isIcon ? ' rcmi-fc--icon' : '' )
+			+ ( isHalf && attrs.imageSide === 'right' ? ' rcmi-fc--image-right' : '' )
 			+ ( wholeCard ? ' rcmi-fc--linked' : '' )
 			+ ( hasCta ? ' rcmi-fc--has-cta' : '' );
 		// Per-card color overrides (hover cards keep the grid colors).
 		var cardStyle = {};
+		var imageWidth = Math.max( 20, Math.min( 70, Math.round( attrs.imageWidth == null ? 50 : attrs.imageWidth ) ) );
+		if ( isHalf && imageWidth !== 50 ) {
+			cardStyle[ '--rcmi-fc-image-width' ] = imageWidth + '%';
+		}
 		if ( ! isHover ) {
 			if ( attrs.cardBg ) { cardStyle[ '--rcmi-fc-bg' ] = attrs.cardBg; }
 			if ( attrs.cardText ) { cardStyle[ '--rcmi-fc-text' ] = attrs.cardText; }
@@ -5095,9 +5103,11 @@
 					value: rcmiFcPlainLabel( attrs.buttonText ),
 					onChange: function ( v ) { setAttributes( { buttonText: v } ); },
 					placeholder: __( 'Read more', 'rcmi-toolkit' ),
-					help: __( 'With a URL this label becomes the card\'s only link; leave it empty to make the whole card clickable. Bold/italic can be applied inline on the card.', 'rcmi-toolkit' )
+					help: isHalf
+						? __( 'Enter a URL and button text to show one button.', 'rcmi-toolkit' )
+						: __( 'With a URL this label becomes the card\'s only link; leave it empty to make the whole card clickable. Bold/italic can be applied inline on the card.', 'rcmi-toolkit' )
 				} ),
-				el( SelectControl, {
+				isHalf ? null : el( SelectControl, {
 					label: __( 'CTA style', 'rcmi-toolkit' ),
 					value: ctaStyle,
 					options: [
@@ -5136,7 +5146,27 @@
 				cardColorField( __( 'Card text', 'rcmi-toolkit' ), 'cardText' ),
 				cardColorField( __( 'Accent (eyebrow & link)', 'rcmi-toolkit' ), 'accentColor' )
 			) : null,
-			showImage ? el( PanelBody, { title: __( 'Image', 'rcmi-toolkit' ), initialOpen: false },
+			showImage ? el( PanelBody, { title: __( 'Image', 'rcmi-toolkit' ), initialOpen: isHalf },
+				isHalf ? el( SelectControl, {
+					label: __( 'Image side', 'rcmi-toolkit' ),
+					value: attrs.imageSide === 'right' ? 'right' : 'left',
+					options: [
+						{ label: __( 'Left', 'rcmi-toolkit' ), value: 'left' },
+						{ label: __( 'Right', 'rcmi-toolkit' ), value: 'right' }
+					],
+					onChange: function ( v ) { setAttributes( { imageSide: v } ); }
+				} ) : null,
+				isHalf ? el( RangeControl, {
+					label: __( 'Image width (%)', 'rcmi-toolkit' ),
+					value: imageWidth,
+					min: 20,
+					max: 70,
+					step: 1,
+					allowReset: true,
+					resetFallbackValue: 50,
+					help: __( 'The text panel fills the remaining width. On mobile the image stacks above the text.', 'rcmi-toolkit' ),
+					onChange: function ( v ) { setAttributes( { imageWidth: v == null ? 50 : v } ); }
+				} ) : null,
 				el( MediaUploadCheck, null,
 					el( MediaUpload, {
 						onSelect: onSelectImage,
@@ -5175,8 +5205,9 @@
 
 		// Non-navigating preview of the CTA (the real anchor is frontend-only).
 		// Mounted whenever a URL is set so typing the label inline never
-		// unmounts the field.
-		var ctaEl = attrs.url ? el( 'span', {
+		// unmounts the field; half-page cards always mount it (a URL + label
+		// is the card's only link mode).
+		var ctaEl = ( isHalf || attrs.url ) ? el( 'span', {
 				className: 'rcmi-fc-cta' + ( ctaStyle === 'button' ? ' rcmi-fc-cta--button' : '' )
 			},
 				el( RichText, {
@@ -5248,6 +5279,60 @@
 		);
 	};
 
+	// Measures the visible half-page card's copy-panel height (border-box,
+	// padding included) and the card's rendered height for the Card height
+	// control's dynamic minimum. Returns null on mobile or with no card,
+	// where height is always automatic.
+	var useHalfCardSize = function ( gridRef, enabled ) {
+		var size = useState( null );
+		useEffect( function () {
+			var grid = gridRef.current;
+			if ( ! enabled || ! grid ) {
+				size[ 1 ]( null );
+				return;
+			}
+			var win = grid.ownerDocument.defaultView;
+			var mobile = win.matchMedia( '(max-width: 700px)' );
+			var measure = function () {
+				var body = Array.prototype.find.call( grid.querySelectorAll( '.rcmi-fc-body' ), function ( node ) {
+					return node.offsetWidth > 0;
+				} );
+				if ( ! body || mobile.matches ) {
+					size[ 1 ]( null );
+					return;
+				}
+				// Computed CSS pixels aren't scaled by Gutenberg's zoom transform.
+				var min = Math.ceil( parseFloat( win.getComputedStyle( body ).height ) );
+				var height = body.parentElement.offsetHeight;
+				size[ 1 ]( function ( old ) {
+					return old && old.min === min && old.height === height ? old : { min: min, height: height };
+				} );
+			};
+			var resize = new win.ResizeObserver( measure );
+			var observe = function () {
+				resize.disconnect();
+				grid.querySelectorAll( '.rcmi-fc, .rcmi-fc-body' ).forEach( function ( node ) {
+					resize.observe( node, { box: 'border-box' } );
+				} );
+				measure();
+			};
+			var changes = new win.MutationObserver( function ( records ) {
+				if ( records.some( function ( record ) { return ! record.target.closest( '.rcmi-fc-body' ); } ) ) {
+					observe();
+				}
+			} );
+			changes.observe( grid, { childList: true, subtree: true } );
+			mobile.addEventListener( 'change', measure );
+			observe();
+			return function () {
+				resize.disconnect();
+				changes.disconnect();
+				mobile.removeEventListener( 'change', measure );
+			};
+		}, [ enabled, gridRef ] );
+		return size[ 0 ];
+	};
+
 	var RcmiFeatureCardsEdit = function ( props ) {
 		var attrs = props.attributes, setAttributes = props.setAttributes;
 		var cols = [ 1, 2, 3, 4 ].indexOf( attrs.columns ) !== -1 ? attrs.columns : 3;
@@ -5255,15 +5340,26 @@
 		var cardType = rcmiFcType( attrs.cardType );
 		var isHover = cardType === 'hover';
 		var isIcon = cardType === 'icon';
+		var isHalf = cardType === 'half';
 		var layout = attrs.layout || 'image-top';
-		var showRatio = ! isIcon && ( isHover || ( layout !== 'text' && layout !== 'horizontal' ) );
-		var showOverlay = ! isIcon && ( isHover || layout === 'overlay' );
+		// Half-page cards are always a single full-width split row; columns,
+		// ratio, overlay colors and the card width cap don't apply.
+		if ( isHalf ) {
+			cols = 1;
+			layout = 'half';
+		}
+		var showRatio = ! isHalf && ! isIcon && ( isHover || ( layout !== 'text' && layout !== 'horizontal' ) );
+		var showOverlay = ! isHalf && ! isIcon && ( isHover || layout === 'overlay' );
 		var iconStyle = [ 'plain', 'circle', 'square' ].indexOf( attrs.iconStyle ) !== -1 ? attrs.iconStyle : 'circle';
 		var iconSize = [ 'sm', 'md', 'lg' ].indexOf( attrs.iconSize ) !== -1 ? attrs.iconSize : 'md';
 		var iconAlign = [ 'left', 'center', 'right' ].indexOf( attrs.iconAlign ) !== -1 ? attrs.iconAlign : 'center';
 		var textAlign = [ 'left', 'center', 'right' ].indexOf( attrs.textAlign ) !== -1 ? attrs.textAlign : 'center';
 		var iconHover = [ 'zoom', 'tilt', 'spin', 'fill', 'lift' ].indexOf( attrs.iconHover ) !== -1 ? attrs.iconHover : 'none';
 		var cardRadius = Math.max( 0, Math.min( 40, parseInt( attrs.cardRadius, 10 ) || 0 ) );
+		var halfHeight = Math.max( 0, Math.min( 2000, parseInt( attrs.halfHeight, 10 ) || 0 ) );
+		var gridRef = useRef( null );
+		var halfSize = useHalfCardSize( gridRef, isHalf );
+		var minHeight = halfSize ? halfSize.min : 0;
 
 		var editorColors = useSelect( function ( select ) {
 			var settings = select( 'core/block-editor' ).getSettings() || {};
@@ -5297,7 +5393,7 @@
 			);
 		};
 
-		var cardLayout = rcmiCardLayout( attrs, cols );
+		var cardLayout = isHalf ? null : rcmiCardLayout( attrs, cols );
 		var fcStyle = {
 			'--rcmi-fc-bg': attrs.cardBg || undefined,
 			'--rcmi-fc-text': attrs.cardText || undefined,
@@ -5306,12 +5402,14 @@
 			'--rcmi-fc-overlay-opacity': ( attrs.overlayOpacity == null ? 50 : attrs.overlayOpacity ) / 100,
 			'--rcmi-fc-icon-color': attrs.iconColor || undefined,
 			'--rcmi-fc-icon-bg': attrs.iconBg || undefined,
-			'--rcmi-fc-radius': cardRadius ? cardRadius + 'px' : undefined
+			'--rcmi-fc-radius': cardRadius ? cardRadius + 'px' : undefined,
+			'--rcmi-fc-half-height': isHalf && halfHeight ? halfHeight + 'px' : undefined
 		};
 		if ( cardLayout ) {
 			for ( var ck2 in cardLayout.style ) { fcStyle[ ck2 ] = cardLayout.style[ ck2 ]; }
 		}
 		var blockProps = useBlockProps( {
+			ref: gridRef,
 			className: 'rcmi-fc-grid rcmi-fc-grid--cols-' + cols
 				+ ' rcmi-fc-grid--' + cardType
 				+ ' rcmi-fc-grid--layout-' + ( isIcon ? 'text' : layout )
@@ -5323,8 +5421,28 @@
 			style: fcStyle
 		} );
 
+		// Half page previews one card per grid, so a fresh block inserts a
+		// single placeholder card.
+		var templateCard = [ 'rcmi/feature-card', { title: 'Card title', text: 'Short supporting text for this card.' } ];
+		// Switching to Half page after insertion collapses Gutenberg's three
+		// placeholder cards to the first — only when the extra cards are still
+		// pristine defaults, so authored content is never dropped.
+		var changeType = function ( v ) {
+			if ( v === 'half' && ! isHalf ) {
+				var cards = wp.data.select( 'core/block-editor' ).getBlocks( clientId );
+				var defaults = wp.blocks.createBlock( templateCard[ 0 ], templateCard[ 1 ] ).attributes;
+				var untouched = function ( card ) {
+					return card.name === templateCard[ 0 ] && ! card.innerBlocks.length && Object.keys( Object.assign( {}, defaults, card.attributes ) ).every( function ( key ) { return card.attributes[ key ] === defaults[ key ]; } );
+				};
+				if ( cards.length === 3 && untouched( cards[ 1 ] ) && untouched( cards[ 2 ] ) ) {
+					wp.data.dispatch( 'core/block-editor' ).replaceInnerBlocks( clientId, cards.slice( 0, 1 ), false );
+				}
+			}
+			setAttributes( { cardType: rcmiFcType( v ) } );
+		};
+
 		return el( Fragment, null,
-			el( BlockControls, null,
+			isHalf ? null : el( BlockControls, null,
 				el( ToolbarGroup, null,
 					el( ToolbarButton, {
 						icon: 'plus',
@@ -5341,12 +5459,31 @@
 						options: [
 							{ label: __( 'Content', 'rcmi-toolkit' ), value: 'content' },
 							{ label: __( 'Hover reveal', 'rcmi-toolkit' ), value: 'hover' },
-							{ label: __( 'Icon', 'rcmi-toolkit' ), value: 'icon' }
+							{ label: __( 'Icon', 'rcmi-toolkit' ), value: 'icon' },
+							{ label: __( 'Half page', 'rcmi-toolkit' ), value: 'half' }
 						],
-						help: isIcon ? __( 'Choose each card\'s icon by clicking it on the card, or in the card\'s Icon panel.', 'rcmi-toolkit' ) : undefined,
-						onChange: function ( v ) { setAttributes( { cardType: rcmiFcType( v ) } ); }
+						help: isHalf
+							? __( 'Use the Full width toolbar option for an edge-to-edge band; select a card to set its image side.', 'rcmi-toolkit' )
+								+ ( cardCount > 1 ? ' ' + __( 'One card is previewed at a time. Select another card in List View to edit it. All saved cards appear on the page.', 'rcmi-toolkit' ) : '' )
+							: ( isIcon ? __( 'Choose each card\'s icon by clicking it on the card, or in the card\'s Icon panel.', 'rcmi-toolkit' ) : undefined ),
+						onChange: changeType
 					} ),
-					el( SelectControl, {
+					isHalf ? el( Fragment, null,
+						halfSize && minHeight < 2000 ? el( RangeControl, {
+							label: __( 'Card height (px)', 'rcmi-toolkit' ),
+							value: Math.max( minHeight, halfHeight || Math.min( 2000, halfSize.height ) ),
+							min: minHeight,
+							max: 2000,
+							step: 1,
+							help: ( halfHeight ? '' : __( 'Automatic. ', 'rcmi-toolkit' ) ) + __( 'Minimum for this preview:', 'rcmi-toolkit' ) + ' ' + minHeight + 'px.',
+							onChange: function ( v ) { if ( v != null ) { setAttributes( { halfHeight: Math.max( minHeight, Math.min( 2000, Math.round( v ) ) ) } ); } }
+						} ) : el( 'p', null, halfSize ? __( 'Content fills the maximum card height. The card grows automatically.', 'rcmi-toolkit' ) : __( 'Height is automatic on mobile. Use a desktop preview to adjust it.', 'rcmi-toolkit' ) ),
+						halfHeight ? el( Button, {
+							variant: 'secondary',
+							onClick: function () { setAttributes( { halfHeight: 0 } ); }
+						}, __( 'Reset to automatic height', 'rcmi-toolkit' ) ) : null
+					) : null,
+					! isHalf ? el( SelectControl, {
 						label: __( 'Columns', 'rcmi-toolkit' ),
 						value: cols,
 						options: [
@@ -5356,8 +5493,8 @@
 							{ label: '4', value: 4 }
 						],
 						onChange: function ( v ) { setAttributes( { columns: parseInt( v, 10 ) || 3 } ); }
-					} ),
-					rcmiCardLayoutControls( attrs, setAttributes ),
+					} ) : null,
+					! isHalf ? rcmiCardLayoutControls( attrs, setAttributes ) : null,
 					isIcon ? el( SelectControl, {
 						label: __( 'Icon style', 'rcmi-toolkit' ),
 						value: iconStyle,
@@ -5412,7 +5549,7 @@
 						],
 						onChange: function ( v ) { setAttributes( { textAlign: v } ); }
 					} ) : null,
-					! isHover && ! isIcon ? el( SelectControl, {
+					! isHover && ! isIcon && ! isHalf ? el( SelectControl, {
 						label: __( 'Layout', 'rcmi-toolkit' ),
 						value: layout,
 						options: [
@@ -5489,13 +5626,9 @@
 			el( 'div', blockProps,
 				el( InnerBlocks, {
 					allowedBlocks: [ 'rcmi/feature-card' ],
-					template: [
-						[ 'rcmi/feature-card', { title: 'Card title', text: 'Short supporting text for this card.' } ],
-						[ 'rcmi/feature-card', { title: 'Card title', text: 'Short supporting text for this card.' } ],
-						[ 'rcmi/feature-card', { title: 'Card title', text: 'Short supporting text for this card.' } ]
-					],
+					template: isHalf ? [ templateCard ] : [ templateCard, templateCard, templateCard ],
 					templateLock: false,
-					renderAppender: function () {
+					renderAppender: isHalf && cardCount ? false : function () {
 						return el( 'button', {
 							type: 'button',
 							className: 'rcmi-fc-add',
@@ -5529,7 +5662,7 @@
 	registerBlockType( 'rcmi/feature-cards', {
 		apiVersion: 3,
 		title: __( 'RCMI Feature Cards', 'rcmi-toolkit' ),
-		description: __( 'Card grid — content cards (image-top/overlay/horizontal/text), Codrops-style hover-reveal image cards, or icon cards.', 'rcmi-toolkit' ),
+		description: __( 'Choose content, hover reveal, icon, or half-page cards with an image beside editable text.', 'rcmi-toolkit' ),
 		category: 'rcmi-sections',
 		icon: 'grid-view',
 		keywords: [ 'feature', 'cards', 'grid', 'hover', 'icon' ],
@@ -5558,6 +5691,7 @@
 			iconAlign:      { type: 'string', default: 'center' },
 			textAlign:      { type: 'string', default: 'center' },
 			cardRadius:     { type: 'number', default: 0 },
+			halfHeight:     { type: 'number', default: 0 },
 			iconHover:      { type: 'string', default: 'none' },
 			iconColor:      { type: 'string', default: '' },
 			iconBg:         { type: 'string', default: '' }

@@ -2803,6 +2803,7 @@ function rcmi_register_server_side_blocks() {
 			'iconAlign'      => array( 'type' => 'string', 'default' => 'center' ),
 			'textAlign'      => array( 'type' => 'string', 'default' => 'center' ),
 			'cardRadius'     => array( 'type' => 'number', 'default' => 0 ),
+			'halfHeight'     => array( 'type' => 'number', 'default' => 0 ),
 			'iconHover'      => array( 'type' => 'string', 'default' => 'none' ),
 			'iconColor'      => array( 'type' => 'string', 'default' => '' ),
 			'iconBg'         => array( 'type' => 'string', 'default' => '' ),
@@ -2829,6 +2830,8 @@ function rcmi_register_server_side_blocks() {
 			'imageAlt'   => array( 'type' => 'string', 'default' => '' ),
 			'positionX'  => array( 'type' => 'number', 'default' => 50 ),
 			'positionY'  => array( 'type' => 'number', 'default' => 50 ),
+			'imageSide'  => array( 'type' => 'string', 'default' => 'left' ),
+			'imageWidth' => array( 'type' => 'number', 'default' => 50 ),
 			'eyebrow'    => array( 'type' => 'string', 'default' => '' ),
 			'title'      => array( 'type' => 'string', 'default' => '' ),
 			'text'       => array( 'type' => 'string', 'default' => '' ),
@@ -3448,7 +3451,7 @@ function rcmi_toolkit_dashicon_names() {
  */
 function rcmi_render_feature_card_block( $attrs, $content = '', $block = null ) {
 	$ctx       = ( $block instanceof WP_Block ) ? $block->context : array();
-	$card_type = in_array( $ctx['rcmi/fcType'] ?? '', array( 'content', 'hover', 'icon' ), true ) ? $ctx['rcmi/fcType'] : 'content';
+	$card_type = in_array( $ctx['rcmi/fcType'] ?? '', array( 'content', 'hover', 'icon', 'half' ), true ) ? $ctx['rcmi/fcType'] : 'content';
 	$layout    = in_array( $ctx['rcmi/fcLayout'] ?? '', array( 'image-top', 'overlay', 'horizontal', 'text' ), true ) ? $ctx['rcmi/fcLayout'] : 'image-top';
 	$effect    = in_array( $ctx['rcmi/fcEffect'] ?? '', array( 'lily', 'sadie', 'layla', 'oscar', 'ruby', 'honey', 'zoe', 'apollo' ), true ) ? $ctx['rcmi/fcEffect'] : 'lily';
 	$heading   = in_array( $ctx['rcmi/fcHeading'] ?? '', array( 'h2', 'h3', 'h4' ), true ) ? $ctx['rcmi/fcHeading'] : 'h3';
@@ -3469,10 +3472,17 @@ function rcmi_render_feature_card_block( $attrs, $content = '', $block = null ) 
 	$has_link   = '' !== $safe_url;
 	$cta_style  = in_array( $attrs['ctaStyle'] ?? '', array( 'text', 'button' ), true ) ? $attrs['ctaStyle'] : 'text';
 	$cta_label  = trim( wp_strip_all_tags( $button ) );
+	// Half-page cards always keep the media column and use the filled
+	// button CTA; a URL alone never links (no whole-card stretched link).
+	$is_half = 'half' === $card_type;
+	if ( $is_half ) {
+		$layout    = 'half';
+		$cta_style = 'button';
+	}
 	// CTA mode: a sanitized URL plus a non-empty label makes the label the
 	// card's single link. A URL alone keeps the whole-card stretched link.
 	$has_cta    = $has_link && '' !== $cta_label;
-	$whole_card = $has_link && ! $has_cta;
+	$whole_card = ! $is_half && $has_link && ! $has_cta;
 
 	$icon    = rcmi_fc_icon_slug( $attrs['icon'] ?? '' );
 	$is_icon = 'icon' === $card_type;
@@ -3557,6 +3567,13 @@ function rcmi_render_feature_card_block( $attrs, $content = '', $block = null ) 
 			$card_style .= $var . ':' . $hex . ';';
 		}
 	}
+	if ( $is_half ) {
+		// Half-page image column share (20–70%; 50 = default, no var emitted).
+		$image_width = max( 20, min( 70, (int) round( $attrs['imageWidth'] ?? 50 ) ) );
+		if ( 50 !== $image_width ) {
+			$card_style .= '--rcmi-fc-image-width:' . $image_width . '%;';
+		}
+	}
 	$card_style_attr = $card_style ? ' style="' . esc_attr( $card_style ) . '"' : '';
 
 	if ( $is_icon ) {
@@ -3564,8 +3581,9 @@ function rcmi_render_feature_card_block( $attrs, $content = '', $block = null ) 
 		$media = $icon ? '<div class="rcmi-fc-icon" aria-hidden="true"><span class="dashicons dashicons-' . esc_attr( $icon ) . '"></span></div>' : '';
 		$card  = '<article class="rcmi-fc rcmi-fc--icon' . $linked_class . $has_cta_class . '"' . $card_style_attr . '>';
 	} else {
-		$media = ( $img && 'text' !== $layout ) ? '<div class="rcmi-fc-media">' . $img . '</div>' : '';
-		$card  = '<article class="rcmi-fc' . $linked_class . $has_cta_class . '"' . $card_style_attr . '>';
+		$media      = ( $img && 'text' !== $layout ) ? '<div class="rcmi-fc-media">' . $img . '</div>' : '';
+		$side_class = $is_half && 'right' === ( $attrs['imageSide'] ?? '' ) ? ' rcmi-fc--image-right' : '';
+		$card       = '<article class="rcmi-fc' . $linked_class . $has_cta_class . $side_class . '"' . $card_style_attr . '>';
 	}
 	$card .= $bare_link;
 	$card .= $media;
@@ -3587,13 +3605,22 @@ function rcmi_render_feature_cards_block( $attrs, $content = '', $block = null )
 	if ( ! in_array( $cols, array( 1, 2, 3, 4 ), true ) ) {
 		$cols = 3;
 	}
-	$card_type = in_array( $attrs['cardType'] ?? '', array( 'content', 'hover', 'icon' ), true ) ? $attrs['cardType'] : 'content';
+	$card_type = in_array( $attrs['cardType'] ?? '', array( 'content', 'hover', 'icon', 'half' ), true ) ? $attrs['cardType'] : 'content';
 	$layout    = in_array( $attrs['layout'] ?? '', array( 'image-top', 'overlay', 'horizontal', 'text' ), true ) ? $attrs['layout'] : 'image-top';
 	$ratio     = in_array( $attrs['imageRatio'] ?? '', array( '16-9', '4-3', '1-1', '3-4' ), true ) ? $attrs['imageRatio'] : '4-3';
 	$opacity   = max( 0, min( 90, intval( $attrs['overlayOpacity'] ?? 50 ) ) ) / 100;
 	// Corner radius (all card types), 0–40px; 0 keeps square corners and
 	// adds no class/var.
 	$radius    = max( 0, min( 40, intval( $attrs['cardRadius'] ?? 0 ) ) );
+
+	if ( 'half' === $card_type ) {
+		// Half-page cards are always a single full-width split row: columns,
+		// the card width cap and alignment don't apply.
+		$cols   = 1;
+		$layout = 'half';
+		$attrs['cardMaxWidth']  = 0;
+		$attrs['cardAlignment'] = 'left';
+	}
 
 	$card_layout = rcmi_card_layout( $attrs, $cols );
 	$classes = 'rcmi-fc-grid rcmi-fc-grid--cols-' . $cols . ' rcmi-fc-grid--' . $card_type . ' rcmi-fc-grid--layout-' . $layout . ' rcmi-fc-grid--ratio-' . $ratio . $card_layout['class'];
@@ -3625,6 +3652,11 @@ function rcmi_render_feature_cards_block( $attrs, $content = '', $block = null )
 	// Color overrides + optional card layout as CSS custom properties
 	// (inherited by the cards).
 	$vars = '--rcmi-fc-overlay-opacity:' . $opacity . ';' . ( $radius ? '--rcmi-fc-radius:' . $radius . 'px;' : '' ) . $card_layout['vars'];
+	// Half-page fixed height (0 = auto; mobile always auto).
+	$half_height = max( 0, min( 2000, intval( $attrs['halfHeight'] ?? 0 ) ) );
+	if ( 'half' === $card_type && $half_height ) {
+		$vars .= '--rcmi-fc-half-height:' . $half_height . 'px;';
+	}
 	foreach ( array(
 		'cardBg'       => '--rcmi-fc-bg',
 		'cardText'     => '--rcmi-fc-text',

@@ -1,14 +1,59 @@
 # RCMI Feature Cards — usage notes
 
-`rcmi/feature-cards` is a grid of `rcmi/feature-card` children in three
+`rcmi/feature-cards` is a grid of `rcmi/feature-card` children in four
 families: **Content** cards (image-top / overlay / horizontal / text
-layouts), **Hover reveal** cards (the eight Codrops effect ports) and
-**Icon** cards. **Card type** is the first control in the Layout panel.
+layouts), **Hover reveal** cards (the eight Codrops effect ports),
+**Icon** cards and **Half page**. **Card type** is the first control in
+the Layout panel.
+
+## Half page
+
+**Half page** renders each card as a 50/50 split row: a flush image on
+one side and a warm off-white copy panel (eyebrow, heavy heading,
+paragraph, filled red button) on the other. The grid is forced to a
+single column and the card width/alignment cap, image ratio, overlay
+colors and the content layout selector don't apply — saved values are
+kept, just ignored while the type is Half page. Use the block's **Full
+width** toolbar alignment for an edge-to-edge band.
+
+Per card (Image panel, open by default for this type): **Image side** —
+Left (default) or Right — swaps which column holds the image. On screens
+≤700px the row always stacks image-first at a 4:3 ratio. A card with no
+image renders its copy panel full-width.
+
+**Image width (%)** (20–70, default/reset 50) sizes the image column as a
+share of the row — the text panel automatically fills the remaining
+width, so 40 gives a 40/60 image/text split and 65 with Image side Right
+a 35/65 split. Cards in the same grid can use different widths.
+
+**Card height (px)** in the Layout panel (default automatic) sets a
+fixed minimum card height — the copy stays vertically centered and the
+image fills its column edge-to-edge. The slider's minimum is the
+measured height of the currently previewed card's copy (padding
+included), so it can't be set smaller than what the text needs; a
+taller explicit height never inflates that minimum. The card still
+grows to fit the text, and mobile (≤700px) always uses automatic height
+— the control then explains that a desktop preview is needed to adjust
+it. **Reset to automatic height** clears a saved value back to auto.
+
+A half-page grid previews **one card at a time** in the editor — the
+selected card, or the first when none is selected — so new blocks insert
+a single placeholder card and the Add card button/appender is hidden.
+Blocks converted from another card type keep every saved card on the
+page (switching to Half page only collapses untouched placeholder
+cards); select another card in List View to edit it.
+
+Half-page cards have exactly one link mode: set **Card URL** and
+**Link / button text** to show a single filled button — there is no CTA
+style choice and no whole-card stretched link (a URL alone renders no
+link at all). Per-card colors still work: **Card background** and
+**Card text** repaint the copy panel (defaults `#f2f0ed` / `#24252a`),
+**Accent** keeps the eyebrow color.
 
 ## Corner radius
 
 **Corner radius (px)** in the Layout panel (0–40, step 2, default 0 =
-square) rounds every card in the grid, for all three card types. A
+square) rounds every card in the grid, for all card types. A
 non-zero value adds `rcmi-fc-grid--rounded` and `--rcmi-fc-radius` on the
 grid; cards get `border-radius` + `overflow:hidden` so images, overlay
 scrims and hover-effect layers clip to the corners. At 0 the markup is

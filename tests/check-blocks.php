@@ -772,6 +772,143 @@ $fc_empty2 = do_blocks(
 rcmi_check( '' === $fc_empty2, 'fc: grid of empty cards should render empty string' );
 
 // ---------------------------------------------------------------------------
+// rcmi/feature-cards — half-page type
+// ---------------------------------------------------------------------------
+
+// Half page: one 50/50 split row, image left, filled button CTA. Stale
+// columns / cardMaxWidth / cardAlignment / layout are overridden, and the
+// stored attribute values themselves are preserved for a type switch back.
+$fc_half = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half","columns":3,"cardMaxWidth":400,"cardAlignment":"center","layout":"overlay","overlayColor":"#101112"} -->'
+	. '<!-- wp:rcmi/feature-card {"eyebrow":"Eyebrow","title":"Half heading","text":"Body copy","buttonText":"Learn more","url":"https://example.edu/half","imageUrl":"https://example.edu/h.jpg","imageAlt":"H"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_half, 'rcmi-fc-grid--half' ), 'fc(half): type class missing' );
+rcmi_check( false !== strpos( $fc_half, 'rcmi-fc-grid--cols-1' ), 'fc(half): columns should be forced to 1' );
+rcmi_check( false !== strpos( $fc_half, 'rcmi-fc-grid--layout-half' ), 'fc(half): layout should be forced to half' );
+rcmi_check( false === strpos( $fc_half, 'layout-overlay' ), 'fc(half): stale overlay layout should be dropped' );
+rcmi_check( false === strpos( $fc_half, 'rcmi-card-layout' ), 'fc(half): card width cap should not opt into the flex card layout' );
+rcmi_check( false === strpos( $fc_half, '--rcmi-card-' ), 'fc(half): card layout vars should not render' );
+rcmi_check( false !== strpos( $fc_half, 'rcmi-fc-media' ), 'fc(half): media column missing' );
+rcmi_check( false !== strpos( $fc_half, '<a class="rcmi-fc-cta rcmi-fc-cta--button" href="https://example.edu/half"' ), 'fc(half): filled button CTA missing' );
+rcmi_check( false === strpos( $fc_half, '&#8594;' ), 'fc(half): button CTA should not render the text arrow' );
+rcmi_check( 1 === substr_count( $fc_half, 'href="https://example.edu/half"' ), 'fc(half): expected exactly one link' );
+rcmi_check( false === strpos( $fc_half, 'rcmi-fc-link' ), 'fc(half): no stretched/bare link expected' );
+rcmi_check( false === strpos( $fc_half, 'rcmi-fc--linked' ), 'fc(half): linked class should not render' );
+
+// imageSide: 'right' swaps the columns; anything else keeps the image left.
+$fc_half_r = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half"} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","imageSide":"right","imageUrl":"https://example.edu/h.jpg"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_half_r, 'rcmi-fc--image-right' ), 'fc(half): image-right class missing' );
+$fc_half_l = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half"} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","imageSide":"left","imageUrl":"https://example.edu/h.jpg"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false === strpos( $fc_half_l, 'rcmi-fc--image-right' ), 'fc(half): explicit left should add no class' );
+$fc_half_bad = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half"} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","imageSide":"upside","imageUrl":"https://example.edu/h.jpg"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false === strpos( $fc_half_bad, 'rcmi-fc--image-right' ), 'fc(half): invalid imageSide should keep image left' );
+
+// URL without a label renders no link at all — half cards never fall back
+// to the whole-card stretched link.
+$fc_half_nolabel = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half"} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","url":"https://example.edu/half"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false === strpos( $fc_half_nolabel, '<a ' ), 'fc(half): url without a label should render no anchor' );
+rcmi_check( false === strpos( $fc_half_nolabel, 'rcmi-fc--linked' ), 'fc(half): linked class should not render without a label' );
+
+// A stale text layout must not hide the image; focal point and per-card
+// colors are preserved.
+$fc_half_text = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half","layout":"text"} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","imageUrl":"https://example.edu/h.jpg","positionX":20,"positionY":80,"cardBg":"#005950","cardText":"#FFFFFF","accentColor":"#F6BE00"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_half_text, 'rcmi-fc-media' ), 'fc(half): text layout should not hide the image' );
+rcmi_check( false !== strpos( $fc_half_text, 'rcmi-fc-grid--layout-half' ), 'fc(half): text layout should be forced to half' );
+rcmi_check( false !== strpos( $fc_half_text, 'object-position:20% 80%' ), 'fc(half): focal point style missing' );
+rcmi_check( false !== strpos( $fc_half_text, '--rcmi-fc-bg:#005950;--rcmi-fc-text:#FFFFFF;--rcmi-fc-accent:#F6BE00;' ), 'fc(half): per-card colors missing' );
+
+// halfHeight: emitted as a px var on half grids only, clamped 0–2000.
+$fc_half_h = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half","halfHeight":480} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","imageUrl":"https://example.edu/h.jpg"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_half_h, '--rcmi-fc-half-height:480px' ), 'fc(half): halfHeight var missing' );
+$fc_half_hclamp = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half","halfHeight":2500} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_half_hclamp, '--rcmi-fc-half-height:2000px' ), 'fc(half): halfHeight should clamp to 2000' );
+rcmi_check( false === strpos( $fc_half, 'rcmi-fc-half-height' ), 'fc(half): default height should emit no var' );
+$fc_half_hneg = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half","halfHeight":-30} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false === strpos( $fc_half_hneg, 'rcmi-fc-half-height' ), 'fc(half): negative height should emit no var' );
+$fc_content_h = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"halfHeight":480} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false === strpos( $fc_content_h, 'rcmi-fc-half-height' ), 'fc(half): content grids should ignore halfHeight' );
+
+// Every saved card renders on the page — the editor's one-card preview
+// never limits the frontend output.
+$fc_half_multi = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half"} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"First"} /-->'
+	. '<!-- wp:rcmi/feature-card {"title":"Second","imageSide":"right"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( 2 === substr_count( $fc_half_multi, '<article class="rcmi-fc' ), 'fc(half): multi-card grid should render all cards' );
+rcmi_check( false !== strpos( $fc_half_multi, 'First' ) && false !== strpos( $fc_half_multi, 'Second' ), 'fc(half): all card content should render' );
+rcmi_check( 1 === substr_count( $fc_half_multi, 'rcmi-fc--image-right' ), 'fc(half): per-card imageSide should apply independently' );
+
+// imageWidth: per-card percent var, clamped 20–70, omitted at the 50
+// default; siblings keep independent widths; non-half types ignore it.
+$fc_half_w = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half"} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"W40","imageWidth":40,"imageUrl":"https://example.edu/h.jpg"} /-->'
+	. '<!-- wp:rcmi/feature-card {"title":"W65","imageWidth":65,"imageSide":"right","imageUrl":"https://example.edu/h.jpg"} /-->'
+	. '<!-- wp:rcmi/feature-card {"title":"WDef","imageUrl":"https://example.edu/h.jpg"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_half_w, '--rcmi-fc-image-width:40%' ), 'fc(half): imageWidth 40 var missing' );
+rcmi_check( false !== strpos( $fc_half_w, '--rcmi-fc-image-width:65%' ), 'fc(half): imageWidth 65 var missing' );
+rcmi_check( 2 === substr_count( $fc_half_w, 'rcmi-fc-image-width' ), 'fc(half): default 50 should emit no var' );
+$fc_half_wlo = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half"} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","imageWidth":0} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_half_wlo, '--rcmi-fc-image-width:20%' ), 'fc(half): imageWidth 0 should clamp to 20' );
+$fc_half_whi = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"half"} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","imageWidth":99} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_half_whi, '--rcmi-fc-image-width:70%' ), 'fc(half): imageWidth 99 should clamp to 70' );
+$fc_content_w = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","imageWidth":40} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false === strpos( $fc_content_w, 'rcmi-fc-image-width' ), 'fc(half): non-half types should ignore imageWidth' );
+
+// ---------------------------------------------------------------------------
 // Shared card layout — cardMaxWidth + cardAlignment on both parents
 // ---------------------------------------------------------------------------
 
