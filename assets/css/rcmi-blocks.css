@@ -528,6 +528,12 @@
 	font-size:.95rem;
 	margin:0;
 }
+/* Body text may be toggled into a real list via the floating toolbar; keep
+   bullets/numbers outside with the same color/size as paragraph text. */
+.rcmi-fc :is(ul,ol).rcmi-fc-text{ padding-inline-start:1.5em; list-style-position:outside; }
+.rcmi-fc ul.rcmi-fc-text{ list-style-type:disc; }
+.rcmi-fc ol.rcmi-fc-text{ list-style-type:decimal; }
+.rcmi-fc :is(ul,ol).rcmi-fc-text > li{ display:list-item; list-style:inherit; margin:0; font:inherit; color:inherit; }
 /* CTA link/button is the card's single interactive element when a label
    and URL are set (replacing the whole-card stretched link); it is pushed
    to the body bottom so cards in a row align, while the preceding element

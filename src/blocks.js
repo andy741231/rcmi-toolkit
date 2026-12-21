@@ -4880,10 +4880,62 @@
 
 	// Icon cards use WordPress core's Dashicons font. The full list is read
 	// server-side from wp-includes/css/dashicons.css (window.rcmiToolkitDashicons);
-	// the fallback keeps the picker usable if that inline script is missing.
-	var rcmiFcDashicons = ( window.rcmiToolkitDashicons && window.rcmiToolkitDashicons.length )
-		? window.rcmiToolkitDashicons
-		: [ 'admin-site', 'admin-users', 'awards', 'book', 'calendar-alt', 'chart-bar', 'clipboard', 'cloud', 'database', 'email', 'groups', 'heart', 'lightbulb', 'location', 'lock', 'megaphone', 'phone', 'portfolio', 'search', 'star-filled', 'welcome-learn-more' ];
+	// the bundled snapshot below keeps the picker complete even if the inline
+	// list is missing or partial. Excludes the .dashicons-before helper.
+	var rcmiFcBundledIcons = (
+	 'admin-appearance admin-collapse admin-comments admin-customizer admin-generic admin-home ' +
+	 'admin-links admin-media admin-multisite admin-network admin-page admin-plugins admin-post ' +
+	 'admin-settings admin-site admin-site-alt admin-site-alt2 admin-site-alt3 admin-tools ' +
+	 'admin-users airplane album align-center align-full-width align-left align-none ' +
+	 'align-pull-left align-pull-right align-right align-wide amazon analytics archive ' +
+	 'arrow-down arrow-down-alt arrow-down-alt2 arrow-left arrow-left-alt arrow-left-alt2 ' +
+	 'arrow-right arrow-right-alt arrow-right-alt2 arrow-up arrow-up-alt arrow-up-alt2 ' +
+	 'arrow-up-duplicate art awards backup bank beer bell block-default book book-alt ' +
+	 'buddicons-activity buddicons-bbpress-logo buddicons-buddypress-logo buddicons-community ' +
+	 'buddicons-forums buddicons-friends buddicons-groups buddicons-pm buddicons-replies ' +
+	 'buddicons-topics buddicons-tracking building businessman businessperson businesswoman ' +
+	 'button calculator calendar calendar-alt camera camera-alt car carrot cart category ' +
+	 'chart-area chart-bar chart-line chart-pie clipboard clock cloud cloud-saved cloud-upload ' +
+	 'code-standards coffee color-picker columns controls-back controls-forward controls-pause ' +
+	 'controls-play controls-repeat controls-skipback controls-skipforward controls-volumeoff ' +
+	 'controls-volumeon cover-image dashboard database database-add database-export ' +
+	 'database-import database-remove database-view desktop dismiss download drumstick edit ' +
+	 'edit-large edit-page editor-aligncenter editor-alignleft editor-alignright editor-bold ' +
+	 'editor-break editor-code editor-code-duplicate editor-contract editor-customchar ' +
+	 'editor-distractionfree editor-expand editor-help editor-indent editor-insertmore ' +
+	 'editor-italic editor-justify editor-kitchensink editor-ltr editor-ol editor-ol-rtl ' +
+	 'editor-outdent editor-paragraph editor-paste-text editor-paste-word editor-quote ' +
+	 'editor-removeformatting editor-rtl editor-spellcheck editor-strikethrough editor-table ' +
+	 'editor-textcolor editor-ul editor-underline editor-unlink editor-video ellipsis email ' +
+	 'email-alt email-alt2 embed-audio embed-generic embed-photo embed-post embed-video ' +
+	 'excerpt-view exerpt-view exit external facebook facebook-alt feedback filter flag food ' +
+	 'format-aside format-audio format-chat format-gallery format-image format-links ' +
+	 'format-quote format-standard format-status format-video forms fullscreen-alt ' +
+	 'fullscreen-exit-alt games google googleplus grid-view groups hammer heading heart hidden ' +
+	 'hourglass html id id-alt image-crop image-filter image-flip-horizontal image-flip-vertical ' +
+	 'image-rotate image-rotate-left image-rotate-right images-alt images-alt2 index-card info ' +
+	 'info-outline insert insert-after insert-before instagram laptop layout leftright lightbulb ' +
+	 'linkedin list-view location location-alt lock lock-duplicate marker media-archive ' +
+	 'media-audio media-code media-default media-document media-interactive media-spreadsheet ' +
+	 'media-text media-video megaphone menu menu-alt menu-alt2 menu-alt3 microphone migrate ' +
+	 'minus money money-alt move nametag networking no no-alt open-folder palmtree paperclip pdf ' +
+	 'performance pets phone pinterest playlist-audio playlist-video plugins-checked plus ' +
+	 'plus-alt plus-alt2 podio portfolio post-status post-trash pressthis printer privacy ' +
+	 'products randomize reddit redo remove rest-api rss saved schedule screenoptions search ' +
+	 'share share-alt share-alt2 share1 shield shield-alt shortcode slides smartphone smiley ' +
+	 'sort sos spotify star-empty star-filled star-half sticky store superhero superhero-alt ' +
+	 'table-col-after table-col-before table-col-delete table-row-after table-row-before ' +
+	 'table-row-delete tablet tag tagcloud testimonial text text-page thumbs-down thumbs-up ' +
+	 'tickets tickets-alt tide translation trash twitch twitter twitter-alt undo ' +
+	 'universal-access universal-access-alt unlock update update-alt upload vault video-alt ' +
+	 'video-alt2 video-alt3 visibility warning welcome-add-page welcome-comments ' +
+	 'welcome-edit-page welcome-learn-more welcome-view-site welcome-widgets-menus ' +
+	 'welcome-write-blog whatsapp wordpress wordpress-alt xing yes yes-alt youtube'
+	).split( ' ' );
+	var rcmiFcExtraIcons = Array.isArray( window.rcmiToolkitDashicons ) ? window.rcmiToolkitDashicons : [];
+	var rcmiFcDashicons = Array.from( new Set( rcmiFcBundledIcons.concat( rcmiFcExtraIcons ) ) ).filter( function ( name ) {
+		return name !== 'before' && /^[a-z0-9-]+$/.test( name );
+	} ).sort();
 	var rcmiFcIconLabel = function ( name ) {
 		return name.replace( /-/g, ' ' ).replace( /^./, function ( c ) { return c.toUpperCase(); } );
 	};
@@ -4954,6 +5006,15 @@
 			.replace( /&quot;/g, '"' ).replace( /&#0?39;|&apos;/g, '\'' ).replace( /&nbsp;/g, ' ' );
 	};
 
+	// Split body text into one HTML fragment per <br>-separated line, keeping
+	// formatting balanced inside each fragment (a <strong> run spanning a break
+	// is closed and reopened rather than nesting two half-open tags in items).
+	var rcmiFcLines = function ( html ) {
+		return wp.richText.split( wp.richText.create( { html: html || '' } ), '\n' ).map( function ( value ) {
+			return wp.richText.toHTMLString( { value: value } );
+		} );
+	};
+
 	var rcmiFeatureCardAttributes = {
 		imageId:    { type: 'number', default: 0 },
 		imageUrl:   { type: 'string', default: '' },
@@ -4965,6 +5026,7 @@
 		eyebrow:    { type: 'string', default: '' },
 		title:      { type: 'string', default: '' },
 		text:       { type: 'string', default: '' },
+		textList:   { type: 'string', default: '' },
 		buttonText: { type: 'string', default: '' },
 		ctaStyle:   { type: 'string', default: 'text' },
 		url:        { type: 'string', default: '' },
@@ -5049,14 +5111,91 @@
 			className: 'rcmi-fc-link rcmi-fc-link--bare',
 			'aria-hidden': 'true'
 		} ) : null;
-		var textEl = el( RichText, {
-			tagName: 'p',
-			className: 'rcmi-fc-text',
-			value: attrs.text,
-			onChange: function ( v ) { setAttributes( { text: v } ); },
-			placeholder: __( 'Card text…', 'rcmi-toolkit' ),
-			allowedFormats: rcmiFcFormats
-		} );
+		var list = [ 'ul', 'ol' ].indexOf( attrs.textList ) !== -1 ? attrs.textList : '';
+		var cardClientId = props.clientId;
+		var editingText = useSelect( function ( select ) {
+			var start = select( 'core/block-editor' ).getSelectionStart();
+			return start.clientId === cardClientId && /^text(?:-\d+)?$/.test( start.attributeKey || '' );
+		}, [ cardClientId ] );
+		var focusText = function ( key, offset ) {
+			wp.data.dispatch( 'core/block-editor' ).selectionChange( cardClientId, key, offset, offset );
+		};
+		var listButton = function ( type, icon, label ) {
+			return el( ToolbarButton, {
+				icon: icon,
+				label: label,
+				isPressed: list === type,
+				onClick: function () {
+					var next = list === type ? '' : type;
+					var update = { textList: next };
+					// Split formatted runs crossing line breaks into balanced
+					// fragments before saving, so no item keeps an open tag.
+					if ( ! list ) { update.text = rcmiFcLines( attrs.text ).join( '<br>' ); }
+					setAttributes( update );
+					focusText( next ? 'text-0' : 'text', 0 );
+				}
+			} );
+		};
+		var listTools = editingText ? el( BlockControls, { group: 'inline' }, el( ToolbarGroup, null,
+			listButton( 'ul', 'editor-ul', __( 'Bulleted list', 'rcmi-toolkit' ) ),
+			listButton( 'ol', 'editor-ol', __( 'Numbered list', 'rcmi-toolkit' ) )
+		) ) : null;
+
+		var textEl;
+		if ( list ) {
+			var items = ( attrs.text || '' ).split( /<br\s*\/?>/i );
+			textEl = el( list, { className: 'rcmi-fc-text' }, items.map( function ( item, i ) {
+				return el( RichText, {
+					key: i,
+					identifier: 'text-' + i,
+					tagName: 'li',
+					value: item,
+					allowedFormats: rcmiFcFormats,
+					placeholder: __( 'List item…', 'rcmi-toolkit' ),
+					onChange: function ( value ) {
+						var updated = items.slice();
+						var lines = /<br\s*\/?>/i.test( value ) ? rcmiFcLines( value ) : [ value ];
+						updated.splice.apply( updated, [ i, 1 ].concat( lines ) );
+						setAttributes( { text: updated.join( '<br>' ) } );
+						if ( lines.length > 1 ) { focusText( 'text-' + ( i + lines.length - 1 ), 0 ); }
+					},
+					onKeyDown: function ( event ) {
+						if ( event.key !== 'Enter' || event.isComposing ) { return; }
+						var store = wp.data.select( 'core/block-editor' );
+						var start = store.getSelectionStart().offset, end = store.getSelectionEnd().offset;
+						if ( typeof start !== 'number' || typeof end !== 'number' ) { return; }
+						event.preventDefault();
+						var rich = wp.richText.create( { html: item } );
+						rich.start = Math.min( start, end );
+						rich.end = Math.max( start, end );
+						var parts = wp.richText.split( rich, rich.start, rich.end );
+						var updated = items.slice();
+						updated.splice( i, 1, wp.richText.toHTMLString( { value: parts[ 0 ] } ), wp.richText.toHTMLString( { value: parts[ 1 ] } ) );
+						setAttributes( { text: updated.join( '<br>' ) } );
+						focusText( 'text-' + ( i + 1 ), 0 );
+					},
+					onMerge: function ( forward ) {
+						var at = forward ? i : i - 1;
+						if ( at < 0 || at + 1 >= items.length ) { return; }
+						var offset = wp.richText.create( { html: items[ at ] } ).text.length;
+						var updated = items.slice();
+						updated.splice( at, 2, items[ at ] + items[ at + 1 ] );
+						setAttributes( { text: updated.join( '<br>' ) } );
+						focusText( 'text-' + at, offset );
+					}
+				} );
+			} ) );
+		} else {
+			textEl = el( RichText, {
+				tagName: 'p',
+				className: 'rcmi-fc-text',
+				value: attrs.text,
+				identifier: 'text',
+				onChange: function ( v ) { setAttributes( { text: v } ); },
+				placeholder: __( 'Card text…', 'rcmi-toolkit' ),
+				allowedFormats: rcmiFcFormats
+			} );
+		}
 
 		var imageButton = el( MediaUploadCheck, null,
 			el( MediaUpload, {
@@ -5223,6 +5362,7 @@
 		if ( isHover ) {
 			return el( Fragment, null,
 				inspector,
+				listTools,
 				el( 'figure', blockProps,
 					bareLink,
 					imageButton,
@@ -5258,6 +5398,7 @@
 
 		return el( Fragment, null,
 			inspector,
+			listTools,
 			el( 'article', blockProps,
 				bareLink,
 				iconEl,

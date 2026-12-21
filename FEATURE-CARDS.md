@@ -67,7 +67,11 @@ Each card shows a WordPress core Dashicon above the eyebrow/title/text/CTA
 the card (popover) or in the card's **Icon** sidebar panel; both are a
 searchable grid of every icon in `wp-includes/css/dashicons.css`, read at
 runtime by `rcmi_toolkit_dashicon_names()` so the list follows the
-installed WordPress version. The card stores the bare slug in `icon`
+installed WordPress version. The editor additionally bundles a JS snapshot
+of that same list (`rcmiFcBundledIcons`) merged with whatever the inline
+script delivers — so the picker stays complete even if the inline list is
+missing or partial; the non-icon `.dashicons-before` helper is excluded on
+both sides. The card stores the bare slug in `icon`
 (`dashicons-` prefixes are normalized; invalid names are dropped).
 
 Parent controls (icon type only): **Icon style** circle / rounded square /
@@ -120,6 +124,24 @@ card on mobile centers under the cap.
 Alignment and width only move the cards as a group — text inside cards is
 unchanged. With no cap set (Automatic) and Left alignment, markup and
 layout are identical to before (no extra class or inline styles).
+
+## Lists in body text
+
+Place the caret in a card's body text (any card type) and the floating
+toolbar shows **Bulleted list** and **Numbered list** buttons. They toggle
+the whole field, not a selection:
+
+- Toggling on converts each `<br>`-separated line into a list item —
+  separate items with Enter produce the lines. Inline formatting (bold,
+  italic) is preserved per item even when a formatted run spans a break.
+- **Enter** inside an item splits it at the caret into two items;
+  **Backspace** at an item start (or Delete at an item end) merges the two
+  items.
+- Click the active button to return to a paragraph with line breaks.
+  Click the other button to switch list styles.
+- On the frontend the paragraph renders as a real `<ul>`/`<ol>` with the
+  same `rcmi-fc-text` class (bullets/numbers outside, inheriting card
+  text color and size); empty lines produce no empty `<li>`.
 
 ## Links and CTAs (per card, Link panel)
 

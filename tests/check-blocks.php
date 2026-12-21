@@ -726,6 +726,7 @@ $fc_hovercol = do_blocks(
 );
 rcmi_check( false === strpos( $fc_hovercol, '--rcmi-fc-icon-color' ), 'fc: icon colors should apply only to icon cards' );
 rcmi_check( in_array( 'lightbulb', rcmi_toolkit_dashicon_names(), true ), 'fc: dashicon list should be read from core CSS' );
+rcmi_check( ! in_array( 'before', rcmi_toolkit_dashicon_names(), true ), 'fc: dashicon list should exclude the before helper' );
 
 // Enum fallbacks + opacity clamp.
 $fc_bad = do_blocks(
@@ -907,6 +908,52 @@ $fc_content_w = do_blocks(
 	. '<!-- /wp:rcmi/feature-cards -->'
 );
 rcmi_check( false === strpos( $fc_content_w, 'rcmi-fc-image-width' ), 'fc(half): non-half types should ignore imageWidth' );
+
+// textList: 'ul'/'ol' turns the <br>-separated body text into a real list —
+// balanced inline formatting per item, no empty items, CTA stays outside.
+$fc_list_ul = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"First<br>Second <strong>bold</strong> line","textList":"ul","url":"https://example.edu/x","buttonText":"Go"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_list_ul, '<ul class="rcmi-fc-text">' ), 'fc(list): ul wrapper missing' );
+rcmi_check( false !== strpos( $fc_list_ul, '<li>First</li>' ), 'fc(list): first item missing' );
+rcmi_check( false !== strpos( $fc_list_ul, '<li>Second <strong>bold</strong> line</li>' ), 'fc(list): formatted item missing' );
+rcmi_check( false === strpos( $fc_list_ul, '<p class="rcmi-fc-text">' ), 'fc(list): should not render the paragraph too' );
+rcmi_check( false !== strpos( $fc_list_ul, '</ul><a class="rcmi-fc-cta' ), 'fc(list): CTA should follow the list' );
+
+$fc_list_ol = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"a<br><br>b","textList":"ol"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_list_ol, '<ol class="rcmi-fc-text"><li>a</li><li>b</li></ol>' ), 'fc(list): ol should skip the empty line' );
+
+// A formatted run spanning breaks is closed and reopened per item — and
+// does not leak into plain items after the run closes.
+$fc_list_bal = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"<strong>one<br>two<br>three</strong><br>plain","textList":"ul"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_list_bal, '<li><strong>one</strong></li><li><strong>two</strong></li><li><strong>three</strong></li><li>plain</li>' ), 'fc(list): spanning run should be balanced per item without leaking' );
+
+// Markup outside the inline allowlist is stripped before splitting.
+$fc_list_xss = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"a<script>alert(1)</script><br><img src=x onerror=1>b","textList":"ul"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false === strpos( $fc_list_xss, '<script>' ) && false === strpos( $fc_list_xss, '<img' ), 'fc(list): disallowed tags should be stripped' );
+rcmi_check( false !== strpos( $fc_list_xss, '<li>aalert(1)</li><li>b</li>' ), 'fc(list): stripped item text should remain' );
+
+$fc_list_bad = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"a<br>b","textList":"menu"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_list_bad, '<p class="rcmi-fc-text">a<br>b</p>' ), 'fc(list): invalid type should render the paragraph' );
+rcmi_check( false === strpos( $fc_list_bad, '<menu' ), 'fc(list): invalid type must not produce a list tag' );
 
 // ---------------------------------------------------------------------------
 // Shared card layout — cardMaxWidth + cardAlignment on both parents

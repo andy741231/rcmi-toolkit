@@ -2835,6 +2835,7 @@ function rcmi_register_server_side_blocks() {
 			'eyebrow'    => array( 'type' => 'string', 'default' => '' ),
 			'title'      => array( 'type' => 'string', 'default' => '' ),
 			'text'       => array( 'type' => 'string', 'default' => '' ),
+			'textList'   => array( 'type' => 'string', 'default' => '' ),
 			'buttonText' => array( 'type' => 'string', 'default' => '' ),
 			'ctaStyle'   => array( 'type' => 'string', 'default' => 'text' ),
 			'url'        => array( 'type' => 'string', 'default' => '' ),
@@ -3430,14 +3431,16 @@ function rcmi_fc_icon_slug( $v ) {
  * @return string[] Bare slugs, e.g. "admin-site".
  */
 function rcmi_toolkit_dashicon_names() {
-	$file = ABSPATH . WPINC . '/css/dashicons.css';
-	$css  = is_readable( $file ) ? (string) file_get_contents( $file ) : '';
-	if ( ! preg_match_all( '/\.dashicons-([a-z0-9-]+):before/', $css, $m ) ) {
-		return array();
+	foreach ( array( 'dashicons.css', 'dashicons.min.css' ) as $filename ) {
+		$file = ABSPATH . WPINC . '/css/' . $filename;
+		$css  = is_readable( $file ) ? (string) file_get_contents( $file ) : '';
+		if ( preg_match_all( '/\.dashicons-([a-z0-9-]+)::?before/', $css, $m ) ) {
+			$names = array_values( array_diff( array_unique( $m[1] ), array( 'before' ) ) );
+			sort( $names );
+			return $names;
+		}
 	}
-	$names = array_values( array_unique( $m[1] ) );
-	sort( $names );
-	return $names;
+	return array();
 }
 
 /**
@@ -3533,6 +3536,36 @@ function rcmi_render_feature_card_block( $attrs, $content = '', $block = null ) 
 	$linked_class  = $whole_card ? ' rcmi-fc--linked' : '';
 	$has_cta_class = $has_cta ? ' rcmi-fc--has-cta' : '';
 	$text_html     = '' !== trim( wp_strip_all_tags( $text ) ) ? '<p class="rcmi-fc-text">' . rcmi_fc_inline( $text ) . '</p>' : '';
+	$text_list     = $attrs['textList'] ?? '';
+	if ( $text_html && in_array( $text_list, array( 'ul', 'ol' ), true ) ) {
+		$items       = preg_split( '#<br\s*/?>#i', rcmi_fc_inline( $text ) );
+		$text_html   = '<' . $text_list . ' class="rcmi-fc-text">';
+		$open        = array();
+		foreach ( $items as $item ) {
+			// A formatted run spanning a <br> split leaves half-open tags in
+			// the fragments — reopen them in the next item (matching what the
+			// editor writes) and drop unmatched closers. Only the raw item is
+			// walked so reopen prefixes aren't counted into the stack twice.
+			$prefix = implode( '', array_map( function ( $t ) { return '<' . $t . '>'; }, $open ) );
+			$stack  = $open;
+			$item   = preg_replace_callback( '#<(/?)(strong|em|b|i)\b[^>]*>#i', function ( $m ) use ( &$stack ) {
+				$tag = strtolower( $m[2] );
+				if ( '/' === $m[1] ) {
+					$at = array_search( $tag, $stack, true );
+					if ( false === $at ) { return ''; }
+					array_splice( $stack, $at, 1 );
+					return $m[0];
+				}
+				$stack[] = $tag;
+				return $m[0];
+			}, $item );
+			$open = $stack;
+			if ( '' !== trim( wp_strip_all_tags( $item ) ) ) {
+				$text_html .= '<li>' . force_balance_tags( $prefix . $item ) . '</li>';
+			}
+		}
+		$text_html .= '</' . $text_list . '>';
+	}
 	$cta_html      = '';
 	if ( $has_cta ) {
 		$cta_html = '<a class="rcmi-fc-cta' . ( 'button' === $cta_style ? ' rcmi-fc-cta--button' : '' ) . '" href="' . $safe_url . '"' . $target . '>'
