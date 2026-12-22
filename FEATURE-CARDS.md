@@ -148,6 +148,26 @@ paragraphs and lists can mix in one field:
   children (the same is previewed in the editor); empty lines produce no
   empty `<li>`, and consecutive same-type items share one list element.
 
+## Line alignment in body text
+
+The same floating toolbar also has the standard alignment control
+(left/center/right). It applies to every line the selection touches —
+or the caret's whole line — inside body text only:
+
+- Aligning a selection in a paragraph re-aligns whole lines; lines with a
+  different alignment render as their own `<p style="text-align:…">`,
+  adjacent same-alignment lines stay joined with line breaks.
+- On a list item it aligns just that item (`<li style="text-align:…">`);
+  centered/right items switch to inside markers so the bullet or number
+  follows the text. Differently aligned items keep sharing one list, so
+  numbering continues uninterrupted.
+- Choosing the active alignment again resets to the inherited alignment
+  (no style emitted). Values are stored per line in `textAlignLines`
+  alongside `textListLines`; entries outside the left/center/right
+  allowlist are ignored server-side.
+- Card titles, the eyebrow and the grid-level icon text alignment are
+  unaffected.
+
 ## Links and CTAs (per card, Link panel)
 
 - **Card URL** — a plain text field on purpose: it accepts absolute

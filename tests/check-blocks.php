@@ -985,6 +985,52 @@ rcmi_check( false !== strpos( $fc_list_mixbad, '<p>a<br />b</p><ul><li>c</li><li
 rcmi_check( false === strpos( $fc_list_mixbad, '<li></li>' ), 'fc(list): no empty items' );
 rcmi_check( false === strpos( $fc_list_mixbad, '<menu' ), 'fc(list): invalid line type must not produce a tag' );
 
+// textAlignLines: per-line alignment splits plain runs into styled <p>s.
+$fc_align_mid = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"a<br>b<br>c","textAlignLines":["","center",""]} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_align_mid, '<div class="rcmi-fc-text rcmi-fc-copy"><p>a</p><p style="text-align:center">b</p><p>c</p></div>' ), 'fc(align): middle aligned line should get its own styled p' );
+
+// Consecutive same-alignment plain lines group into one <p>.
+$fc_align_grp = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"a<br>b<br>c<br>d","textAlignLines":["","center","center",""]} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_align_grp, '<p>a</p><p style="text-align:center">b<br />c</p><p>d</p>' ), 'fc(align): same alignment lines should share one p' );
+
+// Values outside the allowlist sanitize away — legacy paragraph, no style.
+$fc_align_bad = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"a<br>b","textAlignLines":["bogus","javascript:x"]} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_align_bad, '<p class="rcmi-fc-text">a<br>b</p>' ), 'fc(align): invalid values should render the legacy paragraph' );
+rcmi_check( false === strpos( $fc_align_bad, 'text-align' ), 'fc(align): invalid values must not emit styles' );
+
+// Differently aligned items still share one <ol> (numbering continues);
+// center/right li pull the marker inside so it follows the text.
+$fc_align_ol = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"one<br>two<br>three","textList":"ol","textAlignLines":["left","right",""]} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( 1 === substr_count( $fc_align_ol, '<ol>' ), 'fc(align): aligned items should stay in a single ol' );
+rcmi_check( false !== strpos( $fc_align_ol, '<li style="text-align:left">one</li>' ), 'fc(align): left li missing' );
+rcmi_check( false !== strpos( $fc_align_ol, '<li style="text-align:right;list-style-position:inside">two</li>' ), 'fc(align): right li should place marker inside' );
+rcmi_check( false !== strpos( $fc_align_ol, '<li>three</li>' ), 'fc(align): unaligned li missing' );
+
+// Formatting and the CTA survive alignment.
+$fc_align_fmt = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"<strong>bold</strong> line<br>right","textAlignLines":["center","right"],"url":"https://example.edu/x","buttonText":"Go"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_align_fmt, '<p style="text-align:center"><strong>bold</strong> line</p>' ), 'fc(align): formatting lost inside aligned p' );
+rcmi_check( false !== strpos( $fc_align_fmt, '</div><a class="rcmi-fc-cta' ), 'fc(align): CTA should follow the copy wrapper' );
+
 // ---------------------------------------------------------------------------
 // Shared card layout — cardMaxWidth + cardAlignment on both parents
 // ---------------------------------------------------------------------------

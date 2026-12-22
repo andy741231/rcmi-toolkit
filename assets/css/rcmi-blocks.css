@@ -532,6 +532,9 @@
    them); the copy wrapper keeps each child at the field's font/color. */
 .rcmi-fc .rcmi-fc-copy > :is(p,ul,ol){ margin:0; font:inherit; color:inherit; }
 .rcmi-fc .rcmi-fc-copy > * + :is(p,ul,ol){ margin-block-start:.5em; }
+/* Differently aligned plain lines are sibling <p>s of one logical
+   paragraph — no gap between them. */
+.rcmi-fc .rcmi-fc-copy > p + p{ margin-block-start:0; }
 .rcmi-fc :is(ul,ol).rcmi-fc-text,
 .rcmi-fc .rcmi-fc-copy > :is(ul,ol){ padding-inline-start:1.5em; list-style-position:outside; }
 .rcmi-fc ul.rcmi-fc-text,

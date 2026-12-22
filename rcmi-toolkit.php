@@ -2837,6 +2837,7 @@ function rcmi_register_server_side_blocks() {
 			'text'       => array( 'type' => 'string', 'default' => '' ),
 			'textList'   => array( 'type' => 'string', 'default' => '' ),
 			'textListLines' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ), 'default' => array() ),
+			'textAlignLines' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ), 'default' => array() ),
 			'buttonText' => array( 'type' => 'string', 'default' => '' ),
 			'ctaStyle'   => array( 'type' => 'string', 'default' => 'text' ),
 			'url'        => array( 'type' => 'string', 'default' => '' ),
@@ -3455,23 +3456,28 @@ function rcmi_fc_balance_lines( $items ) {
  * @param string   $text            Raw text attribute.
  * @param string   $text_list       'ul'|'ol'|'' — uniform list type.
  * @param string[] $text_list_lines Per-line ''|'ul'|'ol' for mixed content.
+ * @param string[] $align_lines     Per-line ''|'left'|'center'|'right'.
  * @return string
  */
-function rcmi_fc_body_html( $text, $text_list, $text_list_lines ) {
+function rcmi_fc_body_html( $text, $text_list, $text_list_lines, $align_lines = array() ) {
 	$inline = '' !== trim( wp_strip_all_tags( $text ) ) ? rcmi_fc_inline( $text ) : '';
 	if ( '' === $inline ) { return ''; }
-	$text_list = in_array( $text_list, array( 'ul', 'ol' ), true ) ? $text_list : '';
-	$use_lines = is_array( $text_list_lines ) && count( $text_list_lines );
-	if ( '' === $text_list && ! $use_lines ) {
+	$text_list  = in_array( $text_list, array( 'ul', 'ol' ), true ) ? $text_list : '';
+	$use_lines  = is_array( $text_list_lines ) && count( $text_list_lines );
+	$use_aligns = is_array( $align_lines ) && count( array_filter( $align_lines ) );
+	if ( '' === $text_list && ! $use_lines && ! $use_aligns ) {
 		return '<p class="rcmi-fc-text">' . $inline . '</p>';
 	}
-	$items = preg_split( '#<br\s*/?>#i', $inline );
-	$types = array();
+	$items  = preg_split( '#<br\s*/?>#i', $inline );
+	$types  = array();
+	$aligns = array();
 	foreach ( $items as $i => $item ) {
-		$t       = $use_lines ? ( $text_list_lines[ $i ] ?? '' ) : $text_list;
-		$types[] = in_array( $t, array( 'ul', 'ol' ), true ) ? $t : '';
+		$t        = $use_lines ? ( $text_list_lines[ $i ] ?? '' ) : $text_list;
+		$types[]  = in_array( $t, array( 'ul', 'ol' ), true ) ? $t : '';
+		$a        = is_array( $align_lines ) ? ( $align_lines[ $i ] ?? '' ) : '';
+		$aligns[] = in_array( $a, array( 'left', 'center', 'right' ), true ) ? $a : '';
 	}
-	if ( ! array_diff( $types, array( $types[0] ) ) ) {
+	if ( ! array_diff( $types, array( $types[0] ) ) && ! array_filter( $aligns ) ) {
 		if ( '' === $types[0] ) {
 			return '<p class="rcmi-fc-text">' . $inline . '</p>';
 		}
@@ -3490,15 +3496,19 @@ function rcmi_fc_body_html( $text, $text_list, $text_list_lines ) {
 	while ( $i < $n ) {
 		$t = $types[ $i ];
 		if ( '' === $t ) {
+			$a   = $aligns[ $i ];
 			$buf = array();
-			while ( $i < $n && '' === $types[ $i ] ) { $buf[] = $balanced[ $i ]; $i++; }
-			$html = force_balance_tags( implode( '<br>', $buf ) );
-			if ( '' !== trim( wp_strip_all_tags( $html ) ) ) { $out .= '<p>' . $html . '</p>'; }
+			while ( $i < $n && '' === $types[ $i ] && $aligns[ $i ] === $a ) { $buf[] = $balanced[ $i ]; $i++; }
+			$html  = force_balance_tags( implode( '<br>', $buf ) );
+			$style = $a ? ' style="text-align:' . $a . '"' : '';
+			if ( '' !== trim( wp_strip_all_tags( $html ) ) ) { $out .= '<p' . $style . '>' . $html . '</p>'; }
 		} else {
 			$lis = array();
 			while ( $i < $n && $t === $types[ $i ] ) {
 				if ( '' !== trim( wp_strip_all_tags( $balanced[ $i ] ) ) ) {
-					$lis[] = '<li>' . $balanced[ $i ] . '</li>';
+					$a      = $aligns[ $i ];
+					$style  = $a ? ' style="text-align:' . $a . ( 'left' === $a ? '' : ';list-style-position:inside' ) . '"' : '';
+					$lis[] = '<li' . $style . '>' . $balanced[ $i ] . '</li>';
 				}
 				$i++;
 			}
@@ -3633,7 +3643,7 @@ function rcmi_render_feature_card_block( $attrs, $content = '', $block = null ) 
 	}
 	$linked_class  = $whole_card ? ' rcmi-fc--linked' : '';
 	$has_cta_class = $has_cta ? ' rcmi-fc--has-cta' : '';
-	$text_html     = rcmi_fc_body_html( $text, $attrs['textList'] ?? '', $attrs['textListLines'] ?? array() );
+	$text_html     = rcmi_fc_body_html( $text, $attrs['textList'] ?? '', $attrs['textListLines'] ?? array(), $attrs['textAlignLines'] ?? array() );
 	$cta_html      = '';
 	if ( $has_cta ) {
 		$cta_html = '<a class="rcmi-fc-cta' . ( 'button' === $cta_style ? ' rcmi-fc-cta--button' : '' ) . '" href="' . $safe_url . '"' . $target . '>'

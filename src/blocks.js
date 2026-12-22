@@ -5016,38 +5016,47 @@
 	};
 
 	var rcmiFcValidList = function ( t ) { return t === 'ul' || t === 'ol' ? t : ''; };
+	var rcmiFcAlign = function ( v ) { return [ 'left', 'center', 'right' ].indexOf( v ) !== -1 ? v : ''; };
 
 	// Expand stored text into editable parts: one part per list item and one
-	// part per consecutive run of plain lines (their <br>s stay inside the
-	// part so typing a break does not remount it). Legacy textList applies to
-	// every line; textListLines annotates mixed content line-by-line.
+	// part per consecutive run of same-alignment plain lines (their <br>s
+	// stay inside the part so typing a break does not remount it). Legacy
+	// textList applies to every line; textListLines and textAlignLines
+	// annotate mixed content line-by-line.
 	var rcmiFcParts = function ( attrs ) {
 		var types = attrs.textListLines || [];
-		if ( ! types.length && ! rcmiFcValidList( attrs.textList ) ) {
-			return [ { type: '', html: attrs.text || '' } ];
+		var aligns = attrs.textAlignLines || [];
+		if ( ! types.length && ! aligns.length && ! rcmiFcValidList( attrs.textList ) ) {
+			return [ { type: '', html: attrs.text || '', align: '' } ];
 		}
 		var parts = [];
 		rcmiFcLines( attrs.text ).forEach( function ( html, i ) {
 			var type = rcmiFcValidList( types.length ? types[ i ] : attrs.textList );
+			var align = rcmiFcAlign( aligns[ i ] );
 			var prev = parts[ parts.length - 1 ];
-			if ( ! type && prev && ! prev.type ) { prev.html += '<br>' + html; }
-			else { parts.push( { type: type, html: html } ); }
+			if ( ! type && prev && ! prev.type && prev.align === align ) { prev.html += '<br>' + html; }
+			else { parts.push( { type: type, html: html, align: align } ); }
 		} );
 		return parts;
 	};
 
 	// Pack parts back to attributes: uniform content keeps the legacy
 	// textList + empty textListLines; mixed content writes per-line types.
+	// Alignments store as a parallel per-line array (empty when unset).
 	var rcmiFcPack = function ( parts ) {
-		var types = [];
+		var types = [], aligns = [];
 		parts.forEach( function ( p ) {
-			p.html.split( /<br\s*\/?>/i ).forEach( function () { types.push( p.type ); } );
+			p.html.split( /<br\s*\/?>/i ).forEach( function () {
+				types.push( p.type );
+				aligns.push( rcmiFcAlign( p.align ) );
+			} );
 		} );
 		var same = types.every( function ( t ) { return t === types[ 0 ]; } );
 		return {
 			text: parts.map( function ( p ) { return p.html; } ).join( '<br>' ),
 			textList: same ? types[ 0 ] : '',
-			textListLines: same ? [] : types
+			textListLines: same ? [] : types,
+			textAlignLines: aligns.some( Boolean ) ? aligns : []
 		};
 	};
 
@@ -5068,17 +5077,39 @@
 		};
 		var result = [];
 		if ( start > 0 && ! ( start === 1 && text[ 0 ] === '\n' ) ) {
-			result.push( { type: part.type, html: html( 0, start - ( text[ start - 1 ] === '\n' ? 1 : 0 ) ) } );
+			result.push( { type: part.type, align: part.align, html: html( 0, start - ( text[ start - 1 ] === '\n' ? 1 : 0 ) ) } );
 		}
 		var index = result.length;
 		var next = type === part.type ? '' : type;
 		rcmiFcLines( html( start, end ) ).forEach( function ( line ) {
-			result.push( { type: next, html: line } );
+			result.push( { type: next, align: part.align, html: line } );
 		} );
 		if ( end < text.length && ! ( end === text.length - 1 && text[ end ] === '\n' ) ) {
-			result.push( { type: part.type, html: html( end + ( text[ end ] === '\n' ? 1 : 0 ), text.length ) } );
+			result.push( { type: part.type, align: part.align, html: html( end + ( text[ end ] === '\n' ? 1 : 0 ), text.length ) } );
 		}
 		return { parts: result, index: index };
+	};
+
+	// Align the whole lines a selection touches: the part splits into
+	// before/aligned/after plain parts at line boundaries (list items are
+	// single lines, so an li aligns wholesale). Returns the focus index and
+	// the caret's column inside its line.
+	var rcmiFcAlignSelection = function ( part, align, a, b ) {
+		var text = wp.richText.create( { html: part.html } ).text;
+		var start = Math.min( a, b ), end = Math.max( a, b );
+		var first = text.slice( 0, start ).split( '\n' ).length - 1;
+		var last = text.slice( 0, end > start ? end - 1 : end ).split( '\n' ).length - 1;
+		var lines = rcmiFcLines( part.html );
+		var result = [];
+		if ( first ) {
+			result.push( { type: part.type, align: part.align, html: lines.slice( 0, first ).join( '<br>' ) } );
+		}
+		var index = result.length;
+		result.push( { type: part.type, align: rcmiFcAlign( align ), html: lines.slice( first, last + 1 ).join( '<br>' ) } );
+		if ( last + 1 < lines.length ) {
+			result.push( { type: part.type, align: part.align, html: lines.slice( last + 1 ).join( '<br>' ) } );
+		}
+		return { parts: result, index: index, offset: start - ( text.slice( 0, start ).lastIndexOf( '\n' ) + 1 ) };
 	};
 
 	var rcmiFeatureCardAttributes = {
@@ -5094,6 +5125,7 @@
 		text:       { type: 'string', default: '' },
 		textList:   { type: 'string', default: '' },
 		textListLines: { type: 'array', default: [] },
+		textAlignLines: { type: 'array', default: [] },
 		buttonText: { type: 'string', default: '' },
 		ctaStyle:   { type: 'string', default: 'text' },
 		url:        { type: 'string', default: '' },
@@ -5198,35 +5230,60 @@
 			setAttributes( rcmiFcPack( updated ) );
 			if ( focusIndex >= 0 && focusIndex < updated.length ) {
 				var fi = focusIndex;
-				while ( fi > 0 && updated[ fi ] && ! updated[ fi ].type && updated[ fi - 1 ] && ! updated[ fi - 1 ].type ) {
+				while ( fi > 0 && updated[ fi ] && ! updated[ fi ].type && updated[ fi - 1 ] && ! updated[ fi - 1 ].type && updated[ fi ].align === updated[ fi - 1 ].align ) {
 					offset += wp.richText.create( { html: updated[ fi - 1 ].html } ).text.length + 1;
 					fi--;
 				}
 				focusText( 'text-' + fi, offset );
 			}
 		};
+		// Run a selection transform (list toggle, alignment) on the active
+		// part using the current caret/selection offsets; a selection ending
+		// in another field degrades to a caret.
+		var applySelection = function ( transform, value ) {
+			var part = parts[ activePart ];
+			if ( ! part ) { return; }
+			var store = wp.data.select( 'core/block-editor' );
+			var start = store.getSelectionStart(), end = store.getSelectionEnd();
+			var a = start.offset, b = end.offset;
+			if ( typeof a !== 'number' ) { a = 0; b = 0; }
+			else if ( end.clientId !== cardClientId || end.attributeKey !== start.attributeKey || typeof b !== 'number' ) { b = a; }
+			var out = transform( part, value, a, b );
+			replace( activePart, 1, out.parts, activePart + out.index, out.offset || 0 );
+		};
+		// Merge two adjacent parts at a boundary (Backspace/Delete), keeping
+		// the first part's list type and alignment; Backspace at the start of
+		// the first list item unlists it instead.
+		var mergeParts = function ( item, forward ) {
+			if ( ! forward && item.idx === 0 && item.part.type ) {
+				replace( item.idx, 1, [ { type: '', html: item.part.html, align: item.part.align } ], item.idx, 0 );
+				return;
+			}
+			var at = forward ? item.idx : item.idx - 1;
+			var first = parts[ at ], other = parts[ at + 1 ];
+			if ( ! first || ! other ) { return; }
+			var offset = wp.richText.create( { html: first.html } ).text.length;
+			replace( at, 2, [ { type: first.type, html: first.html + other.html, align: first.align } ], at, offset );
+		};
 		var listButton = function ( type, icon, label ) {
 			return el( ToolbarButton, {
 				icon: icon,
 				label: label,
 				isPressed: activePart >= 0 && !! parts[ activePart ] && parts[ activePart ].type === type,
-				onClick: function () {
-					var part = parts[ activePart ];
-					if ( ! part ) { return; }
-					var store = wp.data.select( 'core/block-editor' );
-					var start = store.getSelectionStart(), end = store.getSelectionEnd();
-					var a = start.offset, b = end.offset;
-					if ( typeof a !== 'number' ) { a = 0; b = 0; }
-					else if ( end.clientId !== cardClientId || end.attributeKey !== start.attributeKey || typeof b !== 'number' ) { b = a; }
-					var out = rcmiFcListSelection( part, type, a, b );
-					replace( activePart, 1, out.parts, activePart + out.index, 0 );
-				}
+				onClick: function () { applySelection( rcmiFcListSelection, type ); }
 			} );
 		};
-		var listTools = activePart >= 0 ? el( BlockControls, { group: 'inline' }, el( ToolbarGroup, null,
-			listButton( 'ul', 'editor-ul', __( 'Bulleted list', 'rcmi-toolkit' ) ),
-			listButton( 'ol', 'editor-ol', __( 'Numbered list', 'rcmi-toolkit' ) )
-		) ) : null;
+		var alignSelection = function ( value ) { applySelection( rcmiFcAlignSelection, value ); };
+		var listTools = parts[ activePart ] ? el( BlockControls, { group: 'inline' },
+			el( ToolbarGroup, null,
+				listButton( 'ul', 'editor-ul', __( 'Bulleted list', 'rcmi-toolkit' ) ),
+				listButton( 'ol', 'editor-ol', __( 'Numbered list', 'rcmi-toolkit' ) )
+			),
+			el( AlignmentControl, {
+				value: parts[ activePart ].align || undefined,
+				onChange: alignSelection
+			} )
+		) : null;
 
 		// Group consecutive same-type parts into semantic lists; plain runs
 		// are a single part already merged by rcmiFcParts.
@@ -5246,8 +5303,10 @@
 						tagName: 'p',
 						value: p.part.html,
 						allowedFormats: rcmiFcFormats,
+						style: p.part.align ? { textAlign: p.part.align } : undefined,
 						placeholder: __( 'Card text…', 'rcmi-toolkit' ),
-						onChange: function ( v ) { replace( p.idx, 1, [ { type: '', html: v } ] ); }
+						onChange: function ( v ) { replace( p.idx, 1, [ { type: '', html: v, align: p.part.align } ] ); },
+						onMerge: function ( forward ) { mergeParts( p, forward ); }
 					} );
 				}
 				return el( g.type, { key: 'l' + gi }, g.items.map( function ( it ) {
@@ -5257,10 +5316,15 @@
 						tagName: 'li',
 						value: it.part.html,
 						allowedFormats: rcmiFcFormats,
+						style: it.part.align
+							? it.part.align === 'left'
+								? { textAlign: 'left' }
+								: { textAlign: it.part.align, listStylePosition: 'inside' }
+							: undefined,
 						placeholder: __( 'List item…', 'rcmi-toolkit' ),
 						onChange: function ( v ) {
 							var lines = /<br\s*\/?>/i.test( v ) ? rcmiFcLines( v ) : [ v ];
-							var ins = lines.map( function ( line ) { return { type: it.part.type, html: line }; } );
+							var ins = lines.map( function ( line ) { return { type: it.part.type, align: it.part.align, html: line }; } );
 							replace( it.idx, 1, ins, lines.length > 1 ? it.idx + lines.length - 1 : -1, 0 );
 						},
 						onKeyDown: function ( event ) {
@@ -5271,7 +5335,7 @@
 							event.preventDefault();
 							if ( '' === it.part.html.replace( /<[^>]*>/g, '' ).trim() ) {
 								// Enter on an empty item leaves the list.
-								replace( it.idx, 1, [ { type: '', html: '' } ], it.idx, 0 );
+								replace( it.idx, 1, [ { type: '', html: '', align: it.part.align } ], it.idx, 0 );
 								return;
 							}
 							var rich = wp.richText.create( { html: it.part.html } );
@@ -5279,22 +5343,11 @@
 							rich.end = Math.max( start, end );
 							var sp = wp.richText.split( rich, rich.start, rich.end );
 							replace( it.idx, 1, [
-								{ type: it.part.type, html: wp.richText.toHTMLString( { value: sp[ 0 ] } ) },
-								{ type: it.part.type, html: wp.richText.toHTMLString( { value: sp[ 1 ] } ) }
+								{ type: it.part.type, align: it.part.align, html: wp.richText.toHTMLString( { value: sp[ 0 ] } ) },
+								{ type: it.part.type, align: it.part.align, html: wp.richText.toHTMLString( { value: sp[ 1 ] } ) }
 							], it.idx + 1, 0 );
 						},
-						onMerge: function ( forward ) {
-							if ( ! forward && it.idx === 0 ) {
-								// Backspace at the start of the first item unlists it.
-								replace( it.idx, 1, [ { type: '', html: it.part.html } ], it.idx, 0 );
-								return;
-							}
-							var at = forward ? it.idx : it.idx - 1;
-							var first = parts[ at ], other = parts[ at + 1 ];
-							if ( ! first || ! other ) { return; }
-							var offset = wp.richText.create( { html: first.html } ).text.length;
-							replace( at, 2, [ { type: first.type, html: first.html + other.html } ], at, offset );
-						}
+						onMerge: function ( forward ) { mergeParts( it, forward ); }
 					} );
 				} ) );
 			} )
