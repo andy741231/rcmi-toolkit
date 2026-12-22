@@ -5015,6 +5015,72 @@
 		} );
 	};
 
+	var rcmiFcValidList = function ( t ) { return t === 'ul' || t === 'ol' ? t : ''; };
+
+	// Expand stored text into editable parts: one part per list item and one
+	// part per consecutive run of plain lines (their <br>s stay inside the
+	// part so typing a break does not remount it). Legacy textList applies to
+	// every line; textListLines annotates mixed content line-by-line.
+	var rcmiFcParts = function ( attrs ) {
+		var types = attrs.textListLines || [];
+		if ( ! types.length && ! rcmiFcValidList( attrs.textList ) ) {
+			return [ { type: '', html: attrs.text || '' } ];
+		}
+		var parts = [];
+		rcmiFcLines( attrs.text ).forEach( function ( html, i ) {
+			var type = rcmiFcValidList( types.length ? types[ i ] : attrs.textList );
+			var prev = parts[ parts.length - 1 ];
+			if ( ! type && prev && ! prev.type ) { prev.html += '<br>' + html; }
+			else { parts.push( { type: type, html: html } ); }
+		} );
+		return parts;
+	};
+
+	// Pack parts back to attributes: uniform content keeps the legacy
+	// textList + empty textListLines; mixed content writes per-line types.
+	var rcmiFcPack = function ( parts ) {
+		var types = [];
+		parts.forEach( function ( p ) {
+			p.html.split( /<br\s*\/?>/i ).forEach( function () { types.push( p.type ); } );
+		} );
+		var same = types.every( function ( t ) { return t === types[ 0 ]; } );
+		return {
+			text: parts.map( function ( p ) { return p.html; } ).join( '<br>' ),
+			textList: same ? types[ 0 ] : '',
+			textListLines: same ? [] : types
+		};
+	};
+
+	// Split a part's html at a selection (or the caret's whole line) into
+	// before/toggled/after parts — formats preserved via rich-text slices,
+	// one adjacent <br> consumed at each cut boundary.
+	var rcmiFcListSelection = function ( part, type, a, b ) {
+		var value = wp.richText.create( { html: part.html } ), text = value.text;
+		var start = Math.min( a, b ), end = Math.max( a, b );
+		if ( start === end ) {
+			start = text.slice( 0, start ).lastIndexOf( '\n' ) + 1;
+			end = text.indexOf( '\n', end );
+			if ( end < 0 ) { end = text.length; }
+		}
+		if ( end > start && text[ end - 1 ] === '\n' ) { end--; }
+		var html = function ( from, to ) {
+			return wp.richText.toHTMLString( { value: wp.richText.slice( value, from, to ) } );
+		};
+		var result = [];
+		if ( start > 0 && ! ( start === 1 && text[ 0 ] === '\n' ) ) {
+			result.push( { type: part.type, html: html( 0, start - ( text[ start - 1 ] === '\n' ? 1 : 0 ) ) } );
+		}
+		var index = result.length;
+		var next = type === part.type ? '' : type;
+		rcmiFcLines( html( start, end ) ).forEach( function ( line ) {
+			result.push( { type: next, html: line } );
+		} );
+		if ( end < text.length && ! ( end === text.length - 1 && text[ end ] === '\n' ) ) {
+			result.push( { type: part.type, html: html( end + ( text[ end ] === '\n' ? 1 : 0 ), text.length ) } );
+		}
+		return { parts: result, index: index };
+	};
+
 	var rcmiFeatureCardAttributes = {
 		imageId:    { type: 'number', default: 0 },
 		imageUrl:   { type: 'string', default: '' },
@@ -5027,6 +5093,7 @@
 		title:      { type: 'string', default: '' },
 		text:       { type: 'string', default: '' },
 		textList:   { type: 'string', default: '' },
+		textListLines: { type: 'array', default: [] },
 		buttonText: { type: 'string', default: '' },
 		ctaStyle:   { type: 'string', default: 'text' },
 		url:        { type: 'string', default: '' },
@@ -5111,91 +5178,127 @@
 			className: 'rcmi-fc-link rcmi-fc-link--bare',
 			'aria-hidden': 'true'
 		} ) : null;
-		var list = [ 'ul', 'ol' ].indexOf( attrs.textList ) !== -1 ? attrs.textList : '';
+		var parts = rcmiFcParts( attrs );
 		var cardClientId = props.clientId;
-		var editingText = useSelect( function ( select ) {
+		var activePart = useSelect( function ( select ) {
 			var start = select( 'core/block-editor' ).getSelectionStart();
-			return start.clientId === cardClientId && /^text(?:-\d+)?$/.test( start.attributeKey || '' );
+			if ( start.clientId !== cardClientId ) { return -1; }
+			var m = /^text-(\d+)$/.exec( start.attributeKey || '' );
+			return m ? parseInt( m[ 1 ], 10 ) : -1;
 		}, [ cardClientId ] );
 		var focusText = function ( key, offset ) {
 			wp.data.dispatch( 'core/block-editor' ).selectionChange( cardClientId, key, offset, offset );
+		};
+		// Splice parts, persist the packed attributes, then focus — stepping
+		// back over plain groups that merge on re-derive so the caret lands in
+		// the mounted field.
+		var replace = function ( at, count, insert, focusIndex, offset ) {
+			var updated = parts.slice();
+			updated.splice.apply( updated, [ at, count ].concat( insert ) );
+			setAttributes( rcmiFcPack( updated ) );
+			if ( focusIndex >= 0 && focusIndex < updated.length ) {
+				var fi = focusIndex;
+				while ( fi > 0 && updated[ fi ] && ! updated[ fi ].type && updated[ fi - 1 ] && ! updated[ fi - 1 ].type ) {
+					offset += wp.richText.create( { html: updated[ fi - 1 ].html } ).text.length + 1;
+					fi--;
+				}
+				focusText( 'text-' + fi, offset );
+			}
 		};
 		var listButton = function ( type, icon, label ) {
 			return el( ToolbarButton, {
 				icon: icon,
 				label: label,
-				isPressed: list === type,
+				isPressed: activePart >= 0 && !! parts[ activePart ] && parts[ activePart ].type === type,
 				onClick: function () {
-					var next = list === type ? '' : type;
-					var update = { textList: next };
-					// Split formatted runs crossing line breaks into balanced
-					// fragments before saving, so no item keeps an open tag.
-					if ( ! list ) { update.text = rcmiFcLines( attrs.text ).join( '<br>' ); }
-					setAttributes( update );
-					focusText( next ? 'text-0' : 'text', 0 );
+					var part = parts[ activePart ];
+					if ( ! part ) { return; }
+					var store = wp.data.select( 'core/block-editor' );
+					var start = store.getSelectionStart(), end = store.getSelectionEnd();
+					var a = start.offset, b = end.offset;
+					if ( typeof a !== 'number' ) { a = 0; b = 0; }
+					else if ( end.clientId !== cardClientId || end.attributeKey !== start.attributeKey || typeof b !== 'number' ) { b = a; }
+					var out = rcmiFcListSelection( part, type, a, b );
+					replace( activePart, 1, out.parts, activePart + out.index, 0 );
 				}
 			} );
 		};
-		var listTools = editingText ? el( BlockControls, { group: 'inline' }, el( ToolbarGroup, null,
+		var listTools = activePart >= 0 ? el( BlockControls, { group: 'inline' }, el( ToolbarGroup, null,
 			listButton( 'ul', 'editor-ul', __( 'Bulleted list', 'rcmi-toolkit' ) ),
 			listButton( 'ol', 'editor-ol', __( 'Numbered list', 'rcmi-toolkit' ) )
 		) ) : null;
 
-		var textEl;
-		if ( list ) {
-			var items = ( attrs.text || '' ).split( /<br\s*\/?>/i );
-			textEl = el( list, { className: 'rcmi-fc-text' }, items.map( function ( item, i ) {
-				return el( RichText, {
-					key: i,
-					identifier: 'text-' + i,
-					tagName: 'li',
-					value: item,
-					allowedFormats: rcmiFcFormats,
-					placeholder: __( 'List item…', 'rcmi-toolkit' ),
-					onChange: function ( value ) {
-						var updated = items.slice();
-						var lines = /<br\s*\/?>/i.test( value ) ? rcmiFcLines( value ) : [ value ];
-						updated.splice.apply( updated, [ i, 1 ].concat( lines ) );
-						setAttributes( { text: updated.join( '<br>' ) } );
-						if ( lines.length > 1 ) { focusText( 'text-' + ( i + lines.length - 1 ), 0 ); }
-					},
-					onKeyDown: function ( event ) {
-						if ( event.key !== 'Enter' || event.isComposing ) { return; }
-						var store = wp.data.select( 'core/block-editor' );
-						var start = store.getSelectionStart().offset, end = store.getSelectionEnd().offset;
-						if ( typeof start !== 'number' || typeof end !== 'number' ) { return; }
-						event.preventDefault();
-						var rich = wp.richText.create( { html: item } );
-						rich.start = Math.min( start, end );
-						rich.end = Math.max( start, end );
-						var parts = wp.richText.split( rich, rich.start, rich.end );
-						var updated = items.slice();
-						updated.splice( i, 1, wp.richText.toHTMLString( { value: parts[ 0 ] } ), wp.richText.toHTMLString( { value: parts[ 1 ] } ) );
-						setAttributes( { text: updated.join( '<br>' ) } );
-						focusText( 'text-' + ( i + 1 ), 0 );
-					},
-					onMerge: function ( forward ) {
-						var at = forward ? i : i - 1;
-						if ( at < 0 || at + 1 >= items.length ) { return; }
-						var offset = wp.richText.create( { html: items[ at ] } ).text.length;
-						var updated = items.slice();
-						updated.splice( at, 2, items[ at ] + items[ at + 1 ] );
-						setAttributes( { text: updated.join( '<br>' ) } );
-						focusText( 'text-' + at, offset );
-					}
-				} );
-			} ) );
-		} else {
-			textEl = el( RichText, {
-				tagName: 'p',
-				className: 'rcmi-fc-text',
-				value: attrs.text,
-				identifier: 'text',
-				onChange: function ( v ) { setAttributes( { text: v } ); },
-				placeholder: __( 'Card text…', 'rcmi-toolkit' ),
-				allowedFormats: rcmiFcFormats
-			} );
-		}
+		// Group consecutive same-type parts into semantic lists; plain runs
+		// are a single part already merged by rcmiFcParts.
+		var groups = [];
+		parts.forEach( function ( part, idx ) {
+			var g = groups[ groups.length - 1 ];
+			if ( part.type && g && g.type === part.type ) { g.items.push( { idx: idx, part: part } ); }
+			else { groups.push( { type: part.type, items: [ { idx: idx, part: part } ] } ); }
+		} );
+		var textEl = el( 'div', { className: 'rcmi-fc-text rcmi-fc-copy' },
+			groups.map( function ( g, gi ) {
+				if ( ! g.type ) {
+					var p = g.items[ 0 ];
+					return el( RichText, {
+						key: 't' + p.idx,
+						identifier: 'text-' + p.idx,
+						tagName: 'p',
+						value: p.part.html,
+						allowedFormats: rcmiFcFormats,
+						placeholder: __( 'Card text…', 'rcmi-toolkit' ),
+						onChange: function ( v ) { replace( p.idx, 1, [ { type: '', html: v } ] ); }
+					} );
+				}
+				return el( g.type, { key: 'l' + gi }, g.items.map( function ( it ) {
+					return el( RichText, {
+						key: 't' + it.idx,
+						identifier: 'text-' + it.idx,
+						tagName: 'li',
+						value: it.part.html,
+						allowedFormats: rcmiFcFormats,
+						placeholder: __( 'List item…', 'rcmi-toolkit' ),
+						onChange: function ( v ) {
+							var lines = /<br\s*\/?>/i.test( v ) ? rcmiFcLines( v ) : [ v ];
+							var ins = lines.map( function ( line ) { return { type: it.part.type, html: line }; } );
+							replace( it.idx, 1, ins, lines.length > 1 ? it.idx + lines.length - 1 : -1, 0 );
+						},
+						onKeyDown: function ( event ) {
+							if ( event.key !== 'Enter' || event.isComposing ) { return; }
+							var store = wp.data.select( 'core/block-editor' );
+							var start = store.getSelectionStart().offset, end = store.getSelectionEnd().offset;
+							if ( typeof start !== 'number' || typeof end !== 'number' ) { return; }
+							event.preventDefault();
+							if ( '' === it.part.html.replace( /<[^>]*>/g, '' ).trim() ) {
+								// Enter on an empty item leaves the list.
+								replace( it.idx, 1, [ { type: '', html: '' } ], it.idx, 0 );
+								return;
+							}
+							var rich = wp.richText.create( { html: it.part.html } );
+							rich.start = Math.min( start, end );
+							rich.end = Math.max( start, end );
+							var sp = wp.richText.split( rich, rich.start, rich.end );
+							replace( it.idx, 1, [
+								{ type: it.part.type, html: wp.richText.toHTMLString( { value: sp[ 0 ] } ) },
+								{ type: it.part.type, html: wp.richText.toHTMLString( { value: sp[ 1 ] } ) }
+							], it.idx + 1, 0 );
+						},
+						onMerge: function ( forward ) {
+							if ( ! forward && it.idx === 0 ) {
+								// Backspace at the start of the first item unlists it.
+								replace( it.idx, 1, [ { type: '', html: it.part.html } ], it.idx, 0 );
+								return;
+							}
+							var at = forward ? it.idx : it.idx - 1;
+							var first = parts[ at ], other = parts[ at + 1 ];
+							if ( ! first || ! other ) { return; }
+							var offset = wp.richText.create( { html: first.html } ).text.length;
+							replace( at, 2, [ { type: first.type, html: first.html + other.html } ], at, offset );
+						}
+					} );
+				} ) );
+			} )
+		);
 
 		var imageButton = el( MediaUploadCheck, null,
 			el( MediaUpload, {

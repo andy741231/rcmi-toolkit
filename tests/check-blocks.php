@@ -955,6 +955,36 @@ $fc_list_bad = do_blocks(
 rcmi_check( false !== strpos( $fc_list_bad, '<p class="rcmi-fc-text">a<br>b</p>' ), 'fc(list): invalid type should render the paragraph' );
 rcmi_check( false === strpos( $fc_list_bad, '<menu' ), 'fc(list): invalid type must not produce a list tag' );
 
+// textListLines: mixed paragraph/list copy groups into semantic runs
+// inside the copy wrapper; consecutive plain lines stay one <p>.
+$fc_list_mix = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"Intro<br>one<br>two<br>mid a<br>mid b<br>num<br>outro","textListLines":["","ul","ul","","","ol",""],"url":"https://example.edu/x","buttonText":"Go"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_list_mix, '<div class="rcmi-fc-text rcmi-fc-copy"><p>Intro</p><ul><li>one</li><li>two</li></ul><p>mid a<br />mid b</p><ol><li>num</li></ol><p>outro</p></div>' ), 'fc(list): mixed parts should group into semantic runs' );
+rcmi_check( false !== strpos( $fc_list_mix, '</div><a class="rcmi-fc-cta' ), 'fc(list): CTA should follow the copy wrapper' );
+
+// Formatting survives across a paragraph/list boundary (the reopen carry
+// applies to the whole line sequence, whatever type each line is).
+$fc_list_mixfmt = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"<strong>a<br>b</strong>","textListLines":["","ul"]} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_list_mixfmt, '<p><strong>a</strong></p><ul><li><strong>b</strong></li></ul>' ), 'fc(list): spanning run should balance across mixed groups' );
+
+// Invalid/missing line types fall back to paragraphs; empty list lines
+// produce no empty <li>.
+$fc_list_mixbad = do_blocks(
+	'<!-- wp:rcmi/feature-cards -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"a<br>b<br>c<br><br>d","textListLines":["","menu","ul","ul","ul"]} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_list_mixbad, '<p>a<br />b</p><ul><li>c</li><li>d</li></ul>' ), 'fc(list): invalid types become paragraphs, empty li skipped' );
+rcmi_check( false === strpos( $fc_list_mixbad, '<li></li>' ), 'fc(list): no empty items' );
+rcmi_check( false === strpos( $fc_list_mixbad, '<menu' ), 'fc(list): invalid line type must not produce a tag' );
+
 // ---------------------------------------------------------------------------
 // Shared card layout — cardMaxWidth + cardAlignment on both parents
 // ---------------------------------------------------------------------------

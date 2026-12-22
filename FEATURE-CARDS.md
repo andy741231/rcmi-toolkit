@@ -128,20 +128,25 @@ layout are identical to before (no extra class or inline styles).
 ## Lists in body text
 
 Place the caret in a card's body text (any card type) and the floating
-toolbar shows **Bulleted list** and **Numbered list** buttons. They toggle
-the whole field, not a selection:
+toolbar shows **Bulleted list** and **Numbered list** buttons. They act on
+the selection — or the caret's whole line when nothing is selected — so
+paragraphs and lists can mix in one field:
 
-- Toggling on converts each `<br>`-separated line into a list item —
-  separate items with Enter produce the lines. Inline formatting (bold,
-  italic) is preserved per item even when a formatted run spans a break.
-- **Enter** inside an item splits it at the caret into two items;
-  **Backspace** at an item start (or Delete at an item end) merges the two
-  items.
-- Click the active button to return to a paragraph with line breaks.
+- Select one or more lines (or part of a line) and click a list button to
+  turn just those lines into list items; untouched text stays paragraphs.
+  Inline formatting (bold, italic) is preserved per item, even when a
+  formatted run spans a break or crosses a paragraph/list boundary.
+- **Enter** inside an item splits it at the caret; Enter on an empty item
+  leaves the list. **Backspace** at an item's start merges it into the
+  previous item or paragraph (the first item unlists instead); Delete at
+  an item's end merges the next one in.
+- Click the active button to turn the affected lines back to paragraphs.
   Click the other button to switch list styles.
-- On the frontend the paragraph renders as a real `<ul>`/`<ol>` with the
-  same `rcmi-fc-text` class (bullets/numbers outside, inheriting card
-  text color and size); empty lines produce no empty `<li>`.
+- On the frontend, uniform text keeps the legacy single `<p>`/`<ul>`/
+  `<ol>` while mixed content renders a
+  `<div class="rcmi-fc-text rcmi-fc-copy">` wrapper with `p`/`ul`/`ol`
+  children (the same is previewed in the editor); empty lines produce no
+  empty `<li>`, and consecutive same-type items share one list element.
 
 ## Links and CTAs (per card, Link panel)
 

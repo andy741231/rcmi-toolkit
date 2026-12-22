@@ -2836,6 +2836,7 @@ function rcmi_register_server_side_blocks() {
 			'title'      => array( 'type' => 'string', 'default' => '' ),
 			'text'       => array( 'type' => 'string', 'default' => '' ),
 			'textList'   => array( 'type' => 'string', 'default' => '' ),
+			'textListLines' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ), 'default' => array() ),
 			'buttonText' => array( 'type' => 'string', 'default' => '' ),
 			'ctaStyle'   => array( 'type' => 'string', 'default' => 'text' ),
 			'url'        => array( 'type' => 'string', 'default' => '' ),
@@ -3411,6 +3412,103 @@ function rcmi_fc_inline( $v ) {
 }
 
 /**
+ * Balance the inline-format tags that a <br> split may have cut in half:
+ * tracks the open-tag stack across fragments, reopens carried tags on the
+ * next fragment and drops unmatched closers (mirroring what the editor
+ * writes). Returns one balanced html fragment per input line.
+ *
+ * @param string[] $items Sanitized per-line html fragments.
+ * @return string[]
+ */
+function rcmi_fc_balance_lines( $items ) {
+	$open = array();
+	$out  = array();
+	foreach ( $items as $item ) {
+		// Only the raw fragment is walked so reopen prefixes aren't counted
+		// into the stack twice.
+		$prefix = implode( '', array_map( function ( $t ) { return '<' . $t . '>'; }, $open ) );
+		$stack  = $open;
+		$item   = preg_replace_callback( '#<(/?)(strong|em|b|i)\b[^>]*>#i', function ( $m ) use ( &$stack ) {
+			$tag = strtolower( $m[2] );
+			if ( '/' === $m[1] ) {
+				$at = array_search( $tag, $stack, true );
+				if ( false === $at ) { return ''; }
+				array_splice( $stack, $at, 1 );
+				return $m[0];
+			}
+			$stack[] = $tag;
+			return $m[0];
+		}, $item );
+		$open   = $stack;
+		$out[]  = force_balance_tags( $prefix . $item );
+	}
+	return $out;
+}
+
+/**
+ * Card body text → HTML. Three shapes share the one stored <br>-joined
+ * inline string: a uniform paragraph (legacy <p>), a uniform list (legacy
+ * <ul>/<ol> with the rcmi-fc-text class), or mixed copy — per-line types
+ * from $text_list_lines — wrapped in <div class="rcmi-fc-text rcmi-fc-copy">
+ * with p/ul/ol children.
+ *
+ * @param string   $text            Raw text attribute.
+ * @param string   $text_list       'ul'|'ol'|'' — uniform list type.
+ * @param string[] $text_list_lines Per-line ''|'ul'|'ol' for mixed content.
+ * @return string
+ */
+function rcmi_fc_body_html( $text, $text_list, $text_list_lines ) {
+	$inline = '' !== trim( wp_strip_all_tags( $text ) ) ? rcmi_fc_inline( $text ) : '';
+	if ( '' === $inline ) { return ''; }
+	$text_list = in_array( $text_list, array( 'ul', 'ol' ), true ) ? $text_list : '';
+	$use_lines = is_array( $text_list_lines ) && count( $text_list_lines );
+	if ( '' === $text_list && ! $use_lines ) {
+		return '<p class="rcmi-fc-text">' . $inline . '</p>';
+	}
+	$items = preg_split( '#<br\s*/?>#i', $inline );
+	$types = array();
+	foreach ( $items as $i => $item ) {
+		$t       = $use_lines ? ( $text_list_lines[ $i ] ?? '' ) : $text_list;
+		$types[] = in_array( $t, array( 'ul', 'ol' ), true ) ? $t : '';
+	}
+	if ( ! array_diff( $types, array( $types[0] ) ) ) {
+		if ( '' === $types[0] ) {
+			return '<p class="rcmi-fc-text">' . $inline . '</p>';
+		}
+		$out = '<' . $types[0] . ' class="rcmi-fc-text">';
+		foreach ( rcmi_fc_balance_lines( $items ) as $item ) {
+			if ( '' !== trim( wp_strip_all_tags( $item ) ) ) {
+				$out .= '<li>' . $item . '</li>';
+			}
+		}
+		return $out . '</' . $types[0] . '>';
+	}
+	$balanced = rcmi_fc_balance_lines( $items );
+	$out      = '';
+	$i        = 0;
+	$n        = count( $items );
+	while ( $i < $n ) {
+		$t = $types[ $i ];
+		if ( '' === $t ) {
+			$buf = array();
+			while ( $i < $n && '' === $types[ $i ] ) { $buf[] = $balanced[ $i ]; $i++; }
+			$html = force_balance_tags( implode( '<br>', $buf ) );
+			if ( '' !== trim( wp_strip_all_tags( $html ) ) ) { $out .= '<p>' . $html . '</p>'; }
+		} else {
+			$lis = array();
+			while ( $i < $n && $t === $types[ $i ] ) {
+				if ( '' !== trim( wp_strip_all_tags( $balanced[ $i ] ) ) ) {
+					$lis[] = '<li>' . $balanced[ $i ] . '</li>';
+				}
+				$i++;
+			}
+			if ( $lis ) { $out .= '<' . $t . '>' . implode( '', $lis ) . '</' . $t . '>'; }
+		}
+	}
+	return '' !== $out ? '<div class="rcmi-fc-text rcmi-fc-copy">' . $out . '</div>' : '';
+}
+
+/**
  * Normalize a feature-card Dashicon name: accepts "admin-site" or
  * "dashicons-admin-site", returns the bare slug ('' when invalid).
  *
@@ -3535,37 +3633,7 @@ function rcmi_render_feature_card_block( $attrs, $content = '', $block = null ) 
 	}
 	$linked_class  = $whole_card ? ' rcmi-fc--linked' : '';
 	$has_cta_class = $has_cta ? ' rcmi-fc--has-cta' : '';
-	$text_html     = '' !== trim( wp_strip_all_tags( $text ) ) ? '<p class="rcmi-fc-text">' . rcmi_fc_inline( $text ) . '</p>' : '';
-	$text_list     = $attrs['textList'] ?? '';
-	if ( $text_html && in_array( $text_list, array( 'ul', 'ol' ), true ) ) {
-		$items       = preg_split( '#<br\s*/?>#i', rcmi_fc_inline( $text ) );
-		$text_html   = '<' . $text_list . ' class="rcmi-fc-text">';
-		$open        = array();
-		foreach ( $items as $item ) {
-			// A formatted run spanning a <br> split leaves half-open tags in
-			// the fragments — reopen them in the next item (matching what the
-			// editor writes) and drop unmatched closers. Only the raw item is
-			// walked so reopen prefixes aren't counted into the stack twice.
-			$prefix = implode( '', array_map( function ( $t ) { return '<' . $t . '>'; }, $open ) );
-			$stack  = $open;
-			$item   = preg_replace_callback( '#<(/?)(strong|em|b|i)\b[^>]*>#i', function ( $m ) use ( &$stack ) {
-				$tag = strtolower( $m[2] );
-				if ( '/' === $m[1] ) {
-					$at = array_search( $tag, $stack, true );
-					if ( false === $at ) { return ''; }
-					array_splice( $stack, $at, 1 );
-					return $m[0];
-				}
-				$stack[] = $tag;
-				return $m[0];
-			}, $item );
-			$open = $stack;
-			if ( '' !== trim( wp_strip_all_tags( $item ) ) ) {
-				$text_html .= '<li>' . force_balance_tags( $prefix . $item ) . '</li>';
-			}
-		}
-		$text_html .= '</' . $text_list . '>';
-	}
+	$text_html     = rcmi_fc_body_html( $text, $attrs['textList'] ?? '', $attrs['textListLines'] ?? array() );
 	$cta_html      = '';
 	if ( $has_cta ) {
 		$cta_html = '<a class="rcmi-fc-cta' . ( 'button' === $cta_style ? ' rcmi-fc-cta--button' : '' ) . '" href="' . $safe_url . '"' . $target . '>'

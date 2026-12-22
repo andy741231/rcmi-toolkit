@@ -528,12 +528,18 @@
 	font-size:.95rem;
 	margin:0;
 }
-/* Body text may be toggled into a real list via the floating toolbar; keep
-   bullets/numbers outside with the same color/size as paragraph text. */
-.rcmi-fc :is(ul,ol).rcmi-fc-text{ padding-inline-start:1.5em; list-style-position:outside; }
-.rcmi-fc ul.rcmi-fc-text{ list-style-type:disc; }
-.rcmi-fc ol.rcmi-fc-text{ list-style-type:decimal; }
-.rcmi-fc :is(ul,ol).rcmi-fc-text > li{ display:list-item; list-style:inherit; margin:0; font:inherit; color:inherit; }
+/* Body text may mix paragraphs and lists (toolbar toggles lines between
+   them); the copy wrapper keeps each child at the field's font/color. */
+.rcmi-fc .rcmi-fc-copy > :is(p,ul,ol){ margin:0; font:inherit; color:inherit; }
+.rcmi-fc .rcmi-fc-copy > * + :is(p,ul,ol){ margin-block-start:.5em; }
+.rcmi-fc :is(ul,ol).rcmi-fc-text,
+.rcmi-fc .rcmi-fc-copy > :is(ul,ol){ padding-inline-start:1.5em; list-style-position:outside; }
+.rcmi-fc ul.rcmi-fc-text,
+.rcmi-fc .rcmi-fc-copy > ul{ list-style-type:disc; }
+.rcmi-fc ol.rcmi-fc-text,
+.rcmi-fc .rcmi-fc-copy > ol{ list-style-type:decimal; }
+.rcmi-fc :is(ul,ol).rcmi-fc-text > li,
+.rcmi-fc .rcmi-fc-copy > :is(ul,ol) > li{ display:list-item; list-style:inherit; margin:0; font:inherit; color:inherit; }
 /* CTA link/button is the card's single interactive element when a label
    and URL are set (replacing the whole-card stretched link); it is pushed
    to the body bottom so cards in a row align, while the preceding element
