@@ -1032,6 +1032,73 @@ rcmi_check( false !== strpos( $fc_align_fmt, '<p style="text-align:center"><stro
 rcmi_check( false !== strpos( $fc_align_fmt, '</div><a class="rcmi-fc-cta' ), 'fc(align): CTA should follow the copy wrapper' );
 
 // ---------------------------------------------------------------------------
+// iconDesign — opt-in icon-card design system (classes + CSS vars)
+// ---------------------------------------------------------------------------
+
+// Absent design → byte-identical legacy output.
+$fc_design_none = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"icon"} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"x","icon":"lightbulb"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false === strpos( $fc_design_none, 'rcmi-fc-grid--designed' ) && false === strpos( $fc_design_none, '--rcmi-fc-title-size' ) && false === strpos( $fc_design_none, '--rcmi-fc-design-padding' ), 'fc(design): absent design must emit no design output' );
+
+// Non-icon grids ignore iconDesign entirely.
+$fc_design_other = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"content","iconDesign":{"edge":"top","titleSize":24,"divider":true}} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"x"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( ! preg_match( '/rcmi-fc-grid--(edge-|designed)|--rcmi-fc-(title-size|divider)/', $fc_design_other ), 'fc(design): non-icon grids must ignore iconDesign' );
+
+// Academic-style design emits the expected classes + vars; a per-card
+// background still wins inside its own card.
+$fc_design_acad = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"icon","iconDesign":{"edge":"top","border":3,"borderColor":"#C8102E","shadow":"subtle","padding":28,"titleSize":24,"titleWeight":700,"titleCase":"none","titleColor":"#24252A","bodySize":16,"leading":1.5,"bullet":"disc","marker":"#C8102E","itemGap":8,"divider":true,"dividerColor":"#E1E4E7","dividerWidth":1,"bottom":true,"iconRadius":12,"roomy":true}} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"x","icon":"lightbulb","cardBg":"#123456"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+foreach ( array( 'edge-top', 'shadow-subtle', 'bullet-disc', 'divider', 'bottom', 'roomy', 'title-size', 'title-weight', 'title-case', 'title-color', 'designed' ) as $cls ) {
+	rcmi_check( false !== strpos( $fc_design_acad, 'rcmi-fc-grid--' . $cls ), 'fc(design): class missing rcmi-fc-grid--' . $cls );
+}
+foreach ( array( '--rcmi-fc-border:3px', '--rcmi-fc-border-color:#C8102E', '--rcmi-fc-design-padding:28px', '--rcmi-fc-title-size:24px', '--rcmi-fc-title-weight:700', '--rcmi-fc-title-case:none', '--rcmi-fc-title-color:#24252A', '--rcmi-fc-body-size:16px', '--rcmi-fc-leading:1.5', '--rcmi-fc-marker:#C8102E', '--rcmi-fc-item-gap:8px', '--rcmi-fc-divider-color:#E1E4E7', '--rcmi-fc-divider-width:1px', '--rcmi-fc-icon-radius:12px' ) as $expect_var ) {
+	rcmi_check( false !== strpos( $fc_design_acad, $expect_var ), 'fc(design): var missing ' . $expect_var );
+}
+rcmi_check( false !== strpos( $fc_design_acad, '--rcmi-fc-bg:#123456' ), 'fc(design): per-card background lost' );
+
+// Invalid values drop (no classes/vars); numerics clamp to their ranges;
+// flags require literal true.
+$fc_design_bad = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"icon","iconDesign":{"edge":"diagonal","shadow":"deep","bullet":"star","divider":"yes","bottom":1,"roomy":"true","border":99,"padding":999,"titleSize":4,"titleWeight":900,"titleCase":"smallcaps","titleColor":"red","bodySize":"x","leading":9,"itemGap":-5,"dividerWidth":40,"marker":"#zzz","iconRadius":100,"borderColor":"not-a-color"}} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"x"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( ! preg_match( '/rcmi-fc-grid--(edge|shadow|bullet|divider|bottom|roomy)/', $fc_design_bad ), 'fc(design): invalid enums/flags leaked into classes' );
+rcmi_check( false === strpos( $fc_design_bad, '--rcmi-fc-title-weight' ) && false === strpos( $fc_design_bad, '--rcmi-fc-title-case' ) && false === strpos( $fc_design_bad, '--rcmi-fc-title-color' ) && false === strpos( $fc_design_bad, '--rcmi-fc-body-size' ) && false === strpos( $fc_design_bad, '--rcmi-fc-marker' ) && false === strpos( $fc_design_bad, '--rcmi-fc-border-color' ), 'fc(design): invalid vars leaked' );
+rcmi_check( false !== strpos( $fc_design_bad, '--rcmi-fc-border:12px' ) && false !== strpos( $fc_design_bad, '--rcmi-fc-design-padding:72px' ) && false !== strpos( $fc_design_bad, '--rcmi-fc-title-size:14px' ) && false !== strpos( $fc_design_bad, '--rcmi-fc-leading:2.2' ) && false !== strpos( $fc_design_bad, '--rcmi-fc-item-gap:0px' ) && false !== strpos( $fc_design_bad, '--rcmi-fc-divider-width:8px' ) && false !== strpos( $fc_design_bad, '--rcmi-fc-icon-radius:48px' ), 'fc(design): clamps wrong' );
+rcmi_check( false !== strpos( $fc_design_bad, 'rcmi-fc-grid--title-size' ), 'fc(design): valid titleSize must emit title-size presence class' );
+
+// Malformed types (arrays, objects, '20px' strings, string weights) are
+// dropped entirely — the sanitizers only accept real scalars.
+$fc_design_malformed = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"icon","iconDesign":{"marker":["#fff"],"titleColor":{"x":1},"border":[3],"titleSize":"20px","titleWeight":"700","itemGap":true}} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"x"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( ! preg_match( '/--rcmi-fc-(marker|title-color|border|title-size|title-weight|item-gap)/', $fc_design_malformed ), 'fc(design): malformed types leaked into vars' );
+rcmi_check( ! preg_match( '/rcmi-fc-grid--title-/', $fc_design_malformed ), 'fc(design): malformed types leaked into classes' );
+
+// A design that sets no heading keys emits no heading classes or vars —
+// the title keeps its theme styling untouched.
+$fc_design_notitle = do_blocks(
+	'<!-- wp:rcmi/feature-cards {"cardType":"icon","iconDesign":{"border":3,"padding":24}} -->'
+	. '<!-- wp:rcmi/feature-card {"title":"T","text":"x"} /-->'
+	. '<!-- /wp:rcmi/feature-cards -->'
+);
+rcmi_check( false !== strpos( $fc_design_notitle, '--rcmi-fc-border:3px' ) && false !== strpos( $fc_design_notitle, '--rcmi-fc-design-padding:24px' ), 'fc(design): border/padding vars missing' );
+rcmi_check( false === strpos( $fc_design_notitle, 'rcmi-fc-grid--title-' ) && false === strpos( $fc_design_notitle, '--rcmi-fc-title-' ), 'fc(design): heading classes/vars emitted without heading keys' );
+
+// ---------------------------------------------------------------------------
 // Shared card layout — cardMaxWidth + cardAlignment on both parents
 // ---------------------------------------------------------------------------
 

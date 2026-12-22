@@ -5112,6 +5112,91 @@
 		return { parts: result, index: index, offset: start - ( text.slice( 0, start ).lastIndexOf( '\n' ) + 1 ) };
 	};
 
+	// Icon-card design presets: one setAttributes patch of plain attribute
+	// values — there is no stored preset name; "Custom" is derived whenever
+	// any owned attribute or iconDesign key no longer matches a preset.
+	var rcmiFcDefaultDesign = {
+		cardBg: '', cardText: '', accentColor: '', cardRadius: 0,
+		iconStyle: 'circle', iconSize: 'md', iconAlign: 'center', textAlign: 'center', iconHover: 'none', iconColor: '', iconBg: '',
+		iconDesign: {}
+	};
+	var rcmiFcAcademic = {
+		cardBg: '#FFFFFF', cardText: '#474D55', accentColor: '#C8102E', cardRadius: 12,
+		iconStyle: 'square', iconSize: 'sm', iconAlign: 'left', textAlign: 'left', iconHover: 'none', iconColor: '#C8102E', iconBg: '#FCECEF',
+		iconDesign: {
+			edge: 'top', border: 3, borderColor: '#C8102E', shadow: 'subtle', padding: 28,
+			titleSize: 24, titleWeight: 700, titleCase: 'none', titleColor: '#24252A', bodySize: 16, leading: 1.5,
+			bullet: 'disc', marker: '#C8102E', itemGap: 8, divider: true, dividerColor: '#E1E4E7', dividerWidth: 1,
+			bottom: true, iconRadius: 12, roomy: true
+		}
+	};
+	var rcmiFcPresets = {
+		default: rcmiFcDefaultDesign,
+		academic: rcmiFcAcademic,
+		modern: Object.assign( {}, rcmiFcAcademic, {
+			iconStyle: 'plain', iconColor: '#005950', cardRadius: 16,
+			iconDesign: Object.assign( {}, rcmiFcAcademic.iconDesign, { edge: 'none', shadow: 'medium', marker: '#005950', bullet: 'check' } )
+		} ),
+		minimal: Object.assign( {}, rcmiFcDefaultDesign, {
+			iconStyle: 'plain', iconAlign: 'left', textAlign: 'left', iconSize: 'sm',
+			iconDesign: { edge: 'none', padding: 20, titleCase: 'none', titleSize: 22, bodySize: 16, itemGap: 6 }
+		} ),
+		red: Object.assign( {}, rcmiFcAcademic, {
+			cardBg: '#C8102E', cardText: '#FFFFFF', iconColor: '#FFFFFF', iconBg: '#C8102E', accentColor: '#FFFFFF',
+			iconDesign: { edge: 'none', titleCase: 'none', titleSize: 24, bodySize: 16, itemGap: 8, divider: true, dividerColor: '#F795A6', bottom: true, roomy: true }
+		} )
+	};
+	// Attributes a preset owns besides iconDesign (layout/link/content keys
+	// are never preset-owned, so they neither apply nor match presets).
+	var rcmiFcPresetKeys = [ 'cardBg', 'cardText', 'accentColor', 'cardRadius', 'iconStyle', 'iconSize', 'iconAlign', 'textAlign', 'iconHover', 'iconColor', 'iconBg' ];
+	var rcmiFcDesignEq = function ( a, b ) {
+		a = a || {}; b = b || {};
+		var ka = Object.keys( a ), kb = Object.keys( b );
+		return ka.length === kb.length && ka.every( function ( k ) { return a[ k ] === b[ k ]; } );
+	};
+
+	// Translate the iconDesign object into opt-in classes + CSS custom
+	// properties for the grid wrapper. Pure — PHP mirrors this in
+	// rcmi_fc_design(); anything outside the allowlists is dropped.
+	var rcmiFcDesign = function ( d ) {
+		var cls = '', vars = {};
+		if ( ! d || typeof d !== 'object' ) { return { className: '', style: {} }; }
+		var hex = function ( v ) { return typeof v === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test( v ) ? v : ''; };
+		// Strict numeric: real numbers or numeric strings only — '20px',
+		// arrays, booleans and other malformed types are dropped.
+		var num = function ( k, min, max ) {
+			var v = d[ k ];
+			if ( typeof v === 'string' ) { v = v.trim(); }
+			if ( ( typeof v !== 'number' && typeof v !== 'string' ) || v === '' || ! isFinite( Number( v ) ) ) { return null; }
+			return Math.min( max, Math.max( min, Number( v ) ) );
+		};
+		var n;
+		if ( [ 'none', 'all', 'top', 'bottom', 'left', 'right' ].indexOf( d.edge ) !== -1 ) { cls += ' rcmi-fc-grid--edge-' + d.edge; }
+		if ( [ 'none', 'subtle', 'medium', 'strong' ].indexOf( d.shadow ) !== -1 ) { cls += ' rcmi-fc-grid--shadow-' + d.shadow; }
+		if ( [ 'disc', 'circle', 'square', 'check' ].indexOf( d.bullet ) !== -1 ) { cls += ' rcmi-fc-grid--bullet-' + d.bullet; }
+		if ( d.divider === true ) { cls += ' rcmi-fc-grid--divider'; }
+		if ( d.bottom === true ) { cls += ' rcmi-fc-grid--bottom'; }
+		if ( d.roomy === true ) { cls += ' rcmi-fc-grid--roomy'; }
+		if ( ( n = num( 'border', 1, 12 ) ) !== null ) { vars[ '--rcmi-fc-border' ] = n + 'px'; }
+		if ( hex( d.borderColor ) ) { vars[ '--rcmi-fc-border-color' ] = hex( d.borderColor ); }
+		if ( ( n = num( 'padding', 0, 72 ) ) !== null ) { vars[ '--rcmi-fc-design-padding' ] = n + 'px'; }
+		// Title keys also emit a presence class so CSS only restyles the
+		// heading when that specific option is set.
+		if ( ( n = num( 'titleSize', 14, 48 ) ) !== null ) { vars[ '--rcmi-fc-title-size' ] = n + 'px'; cls += ' rcmi-fc-grid--title-size'; }
+		if ( [ 400, 600, 700, 800 ].indexOf( d.titleWeight ) !== -1 ) { vars[ '--rcmi-fc-title-weight' ] = d.titleWeight; cls += ' rcmi-fc-grid--title-weight'; }
+		if ( [ 'none', 'uppercase', 'capitalize', 'lowercase' ].indexOf( d.titleCase ) !== -1 ) { vars[ '--rcmi-fc-title-case' ] = d.titleCase; cls += ' rcmi-fc-grid--title-case'; }
+		if ( hex( d.titleColor ) ) { vars[ '--rcmi-fc-title-color' ] = hex( d.titleColor ); cls += ' rcmi-fc-grid--title-color'; }
+		if ( ( n = num( 'bodySize', 12, 28 ) ) !== null ) { vars[ '--rcmi-fc-body-size' ] = n + 'px'; }
+		if ( ( n = num( 'leading', 1, 2.2 ) ) !== null ) { vars[ '--rcmi-fc-leading' ] = n; }
+		if ( hex( d.marker ) ) { vars[ '--rcmi-fc-marker' ] = hex( d.marker ); }
+		if ( ( n = num( 'itemGap', 0, 32 ) ) !== null ) { vars[ '--rcmi-fc-item-gap' ] = n + 'px'; }
+		if ( hex( d.dividerColor ) ) { vars[ '--rcmi-fc-divider-color' ] = hex( d.dividerColor ); }
+		if ( ( n = num( 'dividerWidth', 1, 8 ) ) !== null ) { vars[ '--rcmi-fc-divider-width' ] = n + 'px'; }
+		if ( ( n = num( 'iconRadius', 0, 48 ) ) !== null ) { vars[ '--rcmi-fc-icon-radius' ] = n + 'px'; }
+		if ( cls || Object.keys( vars ).length ) { cls += ' rcmi-fc-grid--designed'; }
+		return { className: cls, style: vars };
+	};
+
 	var rcmiFeatureCardAttributes = {
 		imageId:    { type: 'number', default: 0 },
 		imageUrl:   { type: 'string', default: '' },
@@ -5172,7 +5257,11 @@
 		}
 		if ( ! isHover ) {
 			if ( attrs.cardBg ) { cardStyle[ '--rcmi-fc-bg' ] = attrs.cardBg; }
-			if ( attrs.cardText ) { cardStyle[ '--rcmi-fc-text' ] = attrs.cardText; }
+			if ( attrs.cardText ) {
+				cardStyle[ '--rcmi-fc-text' ] = attrs.cardText;
+				// Per-card text color wins over a grid heading color too.
+				if ( isIcon ) { cardStyle[ '--rcmi-fc-title-color' ] = attrs.cardText; }
+			}
 			if ( attrs.accentColor ) { cardStyle[ '--rcmi-fc-accent' ] = attrs.accentColor; }
 		}
 		if ( isIcon ) {
@@ -5691,6 +5780,26 @@
 		};
 
 		var cardLayout = isHalf ? null : rcmiCardLayout( attrs, cols );
+		// Icon-card design system: iconDesign holds only user-set keys; the
+		// selected preset name is derived (never stored) so any deviation
+		// reads "Custom".
+		var d = attrs.iconDesign || {};
+		var setDesign = function ( key, v ) {
+			var next = Object.assign( {}, d );
+			if ( v == null || v === '' || v === false ) { delete next[ key ]; }
+			else { next[ key ] = v; }
+			setAttributes( { iconDesign: next } );
+		};
+		var matchedPreset = isIcon ? ( function () {
+			var found = Object.keys( rcmiFcPresets ).filter( function ( name ) {
+				var p = rcmiFcPresets[ name ];
+				return rcmiFcDesignEq( d, p.iconDesign ) && rcmiFcPresetKeys.every( function ( k ) {
+					return attrs[ k ] === undefined ? p[ k ] === '' || p[ k ] === 0 || p[ k ] === undefined : attrs[ k ] === p[ k ];
+				} );
+			} );
+			return found.length ? found[ 0 ] : 'custom';
+		} )() : 'custom';
+		var design = isIcon ? rcmiFcDesign( d ) : { className: '', style: {} };
 		var fcStyle = {
 			'--rcmi-fc-bg': attrs.cardBg || undefined,
 			'--rcmi-fc-text': attrs.cardText || undefined,
@@ -5705,6 +5814,7 @@
 		if ( cardLayout ) {
 			for ( var ck2 in cardLayout.style ) { fcStyle[ ck2 ] = cardLayout.style[ ck2 ]; }
 		}
+		for ( var dk in design.style ) { fcStyle[ dk ] = design.style[ dk ]; }
 		var blockProps = useBlockProps( {
 			ref: gridRef,
 			className: 'rcmi-fc-grid rcmi-fc-grid--cols-' + cols
@@ -5714,7 +5824,8 @@
 				+ ( isIcon ? ' rcmi-fc-grid--icon-' + iconStyle + ' rcmi-fc-grid--icon-size-' + iconSize + ' rcmi-fc-grid--icon-align-' + iconAlign + ' rcmi-fc-grid--text-align-' + textAlign
 					+ ( iconHover !== 'none' ? ' rcmi-fc-grid--icon-hover-' + iconHover : '' ) : '' )
 				+ ( cardRadius ? ' rcmi-fc-grid--rounded' : '' )
-				+ ( cardLayout ? cardLayout.className : '' ),
+				+ ( cardLayout ? cardLayout.className : '' )
+				+ design.className,
 			style: fcStyle
 		} );
 
@@ -5765,6 +5876,20 @@
 							: ( isIcon ? __( 'Choose each card\'s icon by clicking it on the card, or in the card\'s Icon panel.', 'rcmi-toolkit' ) : undefined ),
 						onChange: changeType
 					} ),
+					isIcon ? el( SelectControl, {
+						label: __( 'Card design', 'rcmi-toolkit' ),
+						value: matchedPreset,
+						options: [
+							{ label: __( 'Default', 'rcmi-toolkit' ), value: 'default' },
+							{ label: __( 'Academic', 'rcmi-toolkit' ), value: 'academic' },
+							{ label: __( 'Modern', 'rcmi-toolkit' ), value: 'modern' },
+							{ label: __( 'Minimal', 'rcmi-toolkit' ), value: 'minimal' },
+							{ label: __( 'UH Red', 'rcmi-toolkit' ), value: 'red' },
+							{ label: __( 'Custom', 'rcmi-toolkit' ), value: 'custom', disabled: true }
+						],
+						help: __( 'Presets replace grid styling, not card content or individual overrides. Adjust any setting to customize.', 'rcmi-toolkit' ),
+						onChange: function ( v ) { if ( rcmiFcPresets[ v ] ) { setAttributes( rcmiFcPresets[ v ] ); } }
+					} ) : null,
 					isHalf ? el( Fragment, null,
 						halfSize && minHeight < 2000 ? el( RangeControl, {
 							label: __( 'Card height (px)', 'rcmi-toolkit' ),
@@ -5792,60 +5917,6 @@
 						onChange: function ( v ) { setAttributes( { columns: parseInt( v, 10 ) || 3 } ); }
 					} ) : null,
 					! isHalf ? rcmiCardLayoutControls( attrs, setAttributes ) : null,
-					isIcon ? el( SelectControl, {
-						label: __( 'Icon style', 'rcmi-toolkit' ),
-						value: iconStyle,
-						options: [
-							{ label: __( 'Circle', 'rcmi-toolkit' ), value: 'circle' },
-							{ label: __( 'Rounded square', 'rcmi-toolkit' ), value: 'square' },
-							{ label: __( 'Plain (no background)', 'rcmi-toolkit' ), value: 'plain' }
-						],
-						onChange: function ( v ) { setAttributes( { iconStyle: v } ); }
-					} ) : null,
-					isIcon ? el( SelectControl, {
-						label: __( 'Icon size', 'rcmi-toolkit' ),
-						value: iconSize,
-						options: [
-							{ label: __( 'Small', 'rcmi-toolkit' ), value: 'sm' },
-							{ label: __( 'Medium', 'rcmi-toolkit' ), value: 'md' },
-							{ label: __( 'Large', 'rcmi-toolkit' ), value: 'lg' }
-						],
-						onChange: function ( v ) { setAttributes( { iconSize: v } ); }
-					} ) : null,
-					isIcon ? el( SelectControl, {
-						label: __( 'Icon alignment', 'rcmi-toolkit' ),
-						value: iconAlign,
-						options: [
-							{ label: __( 'Left', 'rcmi-toolkit' ), value: 'left' },
-							{ label: __( 'Center', 'rcmi-toolkit' ), value: 'center' },
-							{ label: __( 'Right', 'rcmi-toolkit' ), value: 'right' }
-						],
-						onChange: function ( v ) { setAttributes( { iconAlign: v } ); }
-					} ) : null,
-					isIcon ? el( SelectControl, {
-						label: __( 'Hover effect', 'rcmi-toolkit' ),
-						value: iconHover,
-						options: [
-							{ label: __( 'None', 'rcmi-toolkit' ), value: 'none' },
-							{ label: __( 'Zoom icon', 'rcmi-toolkit' ), value: 'zoom' },
-							{ label: __( 'Tilt icon', 'rcmi-toolkit' ), value: 'tilt' },
-							{ label: __( 'Spin icon', 'rcmi-toolkit' ), value: 'spin' },
-							{ label: __( 'Fill icon background', 'rcmi-toolkit' ), value: 'fill' },
-							{ label: __( 'Lift card', 'rcmi-toolkit' ), value: 'lift' }
-						],
-						help: __( 'Plays when a visitor hovers over or tabs into a card. Motion is skipped for visitors who prefer reduced motion.', 'rcmi-toolkit' ),
-						onChange: function ( v ) { setAttributes( { iconHover: v } ); }
-					} ) : null,
-					isIcon ? el( SelectControl, {
-						label: __( 'Text alignment', 'rcmi-toolkit' ),
-						value: textAlign,
-						options: [
-							{ label: __( 'Left', 'rcmi-toolkit' ), value: 'left' },
-							{ label: __( 'Center', 'rcmi-toolkit' ), value: 'center' },
-							{ label: __( 'Right', 'rcmi-toolkit' ), value: 'right' }
-						],
-						onChange: function ( v ) { setAttributes( { textAlign: v } ); }
-					} ) : null,
 					! isHover && ! isIcon && ! isHalf ? el( SelectControl, {
 						label: __( 'Layout', 'rcmi-toolkit' ),
 						value: layout,
@@ -5903,6 +5974,226 @@
 						onChange: function ( v ) { setAttributes( { linkNewTab: v } ); }
 					} )
 				),
+				isIcon ? el( PanelBody, { title: __( 'Icon Settings', 'rcmi-toolkit' ), initialOpen: false },
+					el( SelectControl, {
+						label: __( 'Icon style', 'rcmi-toolkit' ),
+						value: iconStyle,
+						options: [
+							{ label: __( 'Circle', 'rcmi-toolkit' ), value: 'circle' },
+							{ label: __( 'Rounded square', 'rcmi-toolkit' ), value: 'square' },
+							{ label: __( 'Plain (no background)', 'rcmi-toolkit' ), value: 'plain' }
+						],
+						onChange: function ( v ) { setAttributes( { iconStyle: v } ); }
+					} ),
+					el( SelectControl, {
+						label: __( 'Icon size', 'rcmi-toolkit' ),
+						value: iconSize,
+						options: [
+							{ label: __( 'Small', 'rcmi-toolkit' ), value: 'sm' },
+							{ label: __( 'Medium', 'rcmi-toolkit' ), value: 'md' },
+							{ label: __( 'Large', 'rcmi-toolkit' ), value: 'lg' }
+						],
+						onChange: function ( v ) { setAttributes( { iconSize: v } ); }
+					} ),
+					el( SelectControl, {
+						label: __( 'Icon alignment', 'rcmi-toolkit' ),
+						value: iconAlign,
+						options: [
+							{ label: __( 'Left', 'rcmi-toolkit' ), value: 'left' },
+							{ label: __( 'Center', 'rcmi-toolkit' ), value: 'center' },
+							{ label: __( 'Right', 'rcmi-toolkit' ), value: 'right' }
+						],
+						onChange: function ( v ) { setAttributes( { iconAlign: v } ); }
+					} ),
+					el( SelectControl, {
+						label: __( 'Hover effect', 'rcmi-toolkit' ),
+						value: iconHover,
+						options: [
+							{ label: __( 'None', 'rcmi-toolkit' ), value: 'none' },
+							{ label: __( 'Zoom icon', 'rcmi-toolkit' ), value: 'zoom' },
+							{ label: __( 'Tilt icon', 'rcmi-toolkit' ), value: 'tilt' },
+							{ label: __( 'Spin icon', 'rcmi-toolkit' ), value: 'spin' },
+							{ label: __( 'Fill icon background', 'rcmi-toolkit' ), value: 'fill' },
+							{ label: __( 'Lift card', 'rcmi-toolkit' ), value: 'lift' }
+						],
+						help: __( 'Plays when a visitor hovers over or tabs into a card. Motion is skipped for visitors who prefer reduced motion.', 'rcmi-toolkit' ),
+						onChange: function ( v ) { setAttributes( { iconHover: v } ); }
+					} ),
+					el( SelectControl, {
+						label: __( 'Text alignment', 'rcmi-toolkit' ),
+						value: textAlign,
+						options: [
+							{ label: __( 'Left', 'rcmi-toolkit' ), value: 'left' },
+							{ label: __( 'Center', 'rcmi-toolkit' ), value: 'center' },
+							{ label: __( 'Right', 'rcmi-toolkit' ), value: 'right' }
+						],
+						onChange: function ( v ) { setAttributes( { textAlign: v } ); }
+					} ),
+					iconStyle === 'square' ? el( RangeControl, {
+						label: __( 'Icon corner radius (px)', 'rcmi-toolkit' ),
+						value: d.iconRadius === undefined ? 12 : d.iconRadius,
+						min: 0,
+						max: 48,
+						step: 1,
+						allowReset: true,
+						onChange: function ( v ) { setDesign( 'iconRadius', v ); }
+					} ) : null
+				) : null,
+				isIcon ? el( PanelBody, { title: __( 'Card Appearance', 'rcmi-toolkit' ), initialOpen: false },
+					el( SelectControl, {
+						label: __( 'Card edge', 'rcmi-toolkit' ),
+						value: d.edge || '',
+						options: [
+							{ label: __( 'Theme', 'rcmi-toolkit' ), value: '' },
+							{ label: __( 'None', 'rcmi-toolkit' ), value: 'none' },
+							{ label: __( 'All sides', 'rcmi-toolkit' ), value: 'all' },
+							{ label: __( 'Top', 'rcmi-toolkit' ), value: 'top' },
+							{ label: __( 'Bottom', 'rcmi-toolkit' ), value: 'bottom' },
+							{ label: __( 'Left', 'rcmi-toolkit' ), value: 'left' },
+							{ label: __( 'Right', 'rcmi-toolkit' ), value: 'right' }
+						],
+						help: __( 'A directional edge keeps the subtle card border and restyles that side.', 'rcmi-toolkit' ),
+						onChange: function ( v ) { setDesign( 'edge', v ); }
+					} ),
+					d.edge && d.edge !== 'none' ? el( RangeControl, {
+						label: __( 'Edge thickness (px)', 'rcmi-toolkit' ),
+						value: d.border === undefined ? 3 : d.border,
+						min: 1,
+						max: 12,
+						step: 1,
+						allowReset: true,
+						onChange: function ( v ) { setDesign( 'border', v ); }
+					} ) : null,
+					d.edge && d.edge !== 'none' ? rcmiFcColorControl( __( 'Edge color', 'rcmi-toolkit' ), d.borderColor, function ( v ) { setDesign( 'borderColor', v ); }, fcColors ) : null,
+					el( SelectControl, {
+						label: __( 'Card shadow', 'rcmi-toolkit' ),
+						value: d.shadow || '',
+						options: [
+							{ label: __( 'Theme', 'rcmi-toolkit' ), value: '' },
+							{ label: __( 'None', 'rcmi-toolkit' ), value: 'none' },
+							{ label: __( 'Subtle', 'rcmi-toolkit' ), value: 'subtle' },
+							{ label: __( 'Medium', 'rcmi-toolkit' ), value: 'medium' },
+							{ label: __( 'Strong', 'rcmi-toolkit' ), value: 'strong' }
+						],
+						onChange: function ( v ) { setDesign( 'shadow', v ); }
+					} ),
+					el( RangeControl, {
+						label: __( 'Card padding (px)', 'rcmi-toolkit' ),
+						value: d.padding === undefined ? 32 : d.padding,
+						min: 0,
+						max: 72,
+						step: 1,
+						allowReset: true,
+						onChange: function ( v ) { setDesign( 'padding', v ); }
+					} ),
+					( cols === 3 || cols === 4 ) ? el( ToggleControl, {
+						label: __( 'Switch to two columns at 1050px', 'rcmi-toolkit' ),
+						help: __( 'Keeps icon cards roomy on medium screens instead of squeezing to three across.', 'rcmi-toolkit' ),
+						checked: d.roomy === true,
+						onChange: function ( v ) { setDesign( 'roomy', v ); }
+					} ) : null
+				) : null,
+				isIcon ? el( PanelBody, { title: __( 'Typography', 'rcmi-toolkit' ), initialOpen: false },
+					el( RangeControl, {
+						label: __( 'Heading size (px)', 'rcmi-toolkit' ),
+						value: d.titleSize === undefined ? 24 : d.titleSize,
+						min: 14,
+						max: 48,
+						step: 1,
+						allowReset: true,
+						onChange: function ( v ) { setDesign( 'titleSize', v ); }
+					} ),
+					el( SelectControl, {
+						label: __( 'Heading weight', 'rcmi-toolkit' ),
+						value: d.titleWeight === undefined ? '' : String( d.titleWeight ),
+						options: [
+							{ label: __( 'Theme', 'rcmi-toolkit' ), value: '' },
+							{ label: '400', value: '400' },
+							{ label: '600', value: '600' },
+							{ label: '700', value: '700' },
+							{ label: '800', value: '800' }
+						],
+						onChange: function ( v ) { setDesign( 'titleWeight', v === '' ? null : parseInt( v, 10 ) ); }
+					} ),
+					el( SelectControl, {
+						label: __( 'Capitalization', 'rcmi-toolkit' ),
+						value: d.titleCase || '',
+						options: [
+							{ label: __( 'Theme', 'rcmi-toolkit' ), value: '' },
+							{ label: __( 'As typed', 'rcmi-toolkit' ), value: 'none' },
+							{ label: __( 'UPPERCASE', 'rcmi-toolkit' ), value: 'uppercase' },
+							{ label: __( 'Capitalize', 'rcmi-toolkit' ), value: 'capitalize' },
+							{ label: __( 'lowercase', 'rcmi-toolkit' ), value: 'lowercase' }
+						],
+						onChange: function ( v ) { setDesign( 'titleCase', v ); }
+					} ),
+					rcmiFcColorControl( __( 'Heading color', 'rcmi-toolkit' ), d.titleColor, function ( v ) { setDesign( 'titleColor', v ); }, fcColors ),
+					el( RangeControl, {
+						label: __( 'Text size (px)', 'rcmi-toolkit' ),
+						value: d.bodySize === undefined ? 16 : d.bodySize,
+						min: 12,
+						max: 28,
+						step: 1,
+						allowReset: true,
+						onChange: function ( v ) { setDesign( 'bodySize', v ); }
+					} ),
+					el( RangeControl, {
+						label: __( 'Line height', 'rcmi-toolkit' ),
+						value: d.leading === undefined ? 1.5 : d.leading,
+						min: 1,
+						max: 2.2,
+						step: 0.05,
+						allowReset: true,
+						onChange: function ( v ) { setDesign( 'leading', v ); }
+					} )
+				) : null,
+				isIcon ? el( PanelBody, { title: __( 'List Styling', 'rcmi-toolkit' ), initialOpen: false },
+					el( SelectControl, {
+						label: __( 'Bullet style', 'rcmi-toolkit' ),
+						value: d.bullet || '',
+						options: [
+							{ label: __( 'Theme', 'rcmi-toolkit' ), value: '' },
+							{ label: __( 'Disc', 'rcmi-toolkit' ), value: 'disc' },
+							{ label: __( 'Circle', 'rcmi-toolkit' ), value: 'circle' },
+							{ label: __( 'Square', 'rcmi-toolkit' ), value: 'square' },
+							{ label: __( 'Checkmark', 'rcmi-toolkit' ), value: 'check' }
+						],
+						help: __( 'Applies to bulleted lines; numbered lists keep their numbering.', 'rcmi-toolkit' ),
+						onChange: function ( v ) { setDesign( 'bullet', v ); }
+					} ),
+					rcmiFcColorControl( __( 'Marker color', 'rcmi-toolkit' ), d.marker, function ( v ) { setDesign( 'marker', v ); }, fcColors ),
+					el( RangeControl, {
+						label: __( 'Item spacing (px)', 'rcmi-toolkit' ),
+						value: d.itemGap === undefined ? 8 : d.itemGap,
+						min: 0,
+						max: 32,
+						step: 1,
+						allowReset: true,
+						onChange: function ( v ) { setDesign( 'itemGap', v ); }
+					} ),
+					el( ToggleControl, {
+						label: __( 'Divider above lists', 'rcmi-toolkit' ),
+						help: __( 'Adds a rule between the text and a following list.', 'rcmi-toolkit' ),
+						checked: d.divider === true,
+						onChange: function ( v ) { setDesign( 'divider', v ); }
+					} ),
+					d.divider === true ? rcmiFcColorControl( __( 'Divider color', 'rcmi-toolkit' ), d.dividerColor, function ( v ) { setDesign( 'dividerColor', v ); }, fcColors ) : null,
+					d.divider === true ? el( RangeControl, {
+						label: __( 'Divider thickness (px)', 'rcmi-toolkit' ),
+						value: d.dividerWidth === undefined ? 1 : d.dividerWidth,
+						min: 1,
+						max: 8,
+						step: 1,
+						allowReset: true,
+						onChange: function ( v ) { setDesign( 'dividerWidth', v ); }
+					} ) : null,
+					el( ToggleControl, {
+						label: __( 'Align the final list to the card bottom', 'rcmi-toolkit' ),
+						help: __( 'List bottoms line up across a row of cards.', 'rcmi-toolkit' ),
+						checked: d.bottom === true,
+						onChange: function ( v ) { setDesign( 'bottom', v ); }
+					} )
+				) : null,
 				el( PanelBody, { title: __( 'Colors', 'rcmi-toolkit' ), initialOpen: false },
 					! isHover ? fcColorField( __( 'Card background', 'rcmi-toolkit' ), 'cardBg' ) : null,
 					! isHover ? fcColorField( __( 'Card text', 'rcmi-toolkit' ), 'cardText' ) : null,
@@ -5991,7 +6282,8 @@
 			halfHeight:     { type: 'number', default: 0 },
 			iconHover:      { type: 'string', default: 'none' },
 			iconColor:      { type: 'string', default: '' },
-			iconBg:         { type: 'string', default: '' }
+			iconBg:         { type: 'string', default: '' },
+			iconDesign:     { type: 'object', default: {} }
 		},
 		providesContext: {
 			'rcmi/fcType':    'cardType',

@@ -734,6 +734,92 @@ a.rcmi-fc-cta--button:hover{
 .rcmi-fc-icon-dropdown .rcmi-fc-icon{ align-self:auto; cursor:pointer; }
 .rcmi-fc-icon--empty{ outline:1px dashed currentColor; outline-offset:2px; opacity:.6; }
 
+/* --------------------- icon-card designs (iconDesign) ---------------------
+   Opt-in per setting: rules are gated on .rcmi-fc-grid--designed (emitted
+   only when iconDesign produced output) or the specific flag class, and
+   every var() carries the theme value as fallback — unset keys keep theme
+   styling. */
+
+/* Card edge: the base 1px gray card border stays for directional edges —
+   only the chosen side is restyled; 'all' recolors every side, 'none'
+   clears the border. */
+.rcmi-fc-grid--icon.rcmi-fc-grid--edge-all .rcmi-fc{ border:var(--rcmi-fc-border,3px) solid var(--rcmi-fc-border-color,var(--color-border,#DEE1E2)); }
+.rcmi-fc-grid--icon.rcmi-fc-grid--edge-none .rcmi-fc{ border:0; }
+.rcmi-fc-grid--icon.rcmi-fc-grid--edge-top .rcmi-fc{ border-top:var(--rcmi-fc-border,3px) solid var(--rcmi-fc-border-color,var(--rcmi-fc-accent,#C8102E)); }
+.rcmi-fc-grid--icon.rcmi-fc-grid--edge-bottom .rcmi-fc{ border-bottom:var(--rcmi-fc-border,3px) solid var(--rcmi-fc-border-color,var(--rcmi-fc-accent,#C8102E)); }
+.rcmi-fc-grid--icon.rcmi-fc-grid--edge-left .rcmi-fc{ border-left:var(--rcmi-fc-border,3px) solid var(--rcmi-fc-border-color,var(--rcmi-fc-accent,#C8102E)); }
+.rcmi-fc-grid--icon.rcmi-fc-grid--edge-right .rcmi-fc{ border-right:var(--rcmi-fc-border,3px) solid var(--rcmi-fc-border-color,var(--rcmi-fc-accent,#C8102E)); }
+.rcmi-fc-grid--icon.rcmi-fc-grid--shadow-subtle .rcmi-fc{ box-shadow:0 3px 10px #17202b08; }
+.rcmi-fc-grid--icon.rcmi-fc-grid--shadow-medium .rcmi-fc{ box-shadow:0 6px 18px #17202b14; }
+.rcmi-fc-grid--icon.rcmi-fc-grid--shadow-strong .rcmi-fc{ box-shadow:0 10px 26px #17202b26; }
+.rcmi-fc-grid--icon.rcmi-fc-grid--shadow-none .rcmi-fc{ box-shadow:none; }
+/* Design padding drives --rcmi-fc-icon-pad on the card so the icon inset
+   always equals the body inset (capped on small screens under --roomy). */
+.rcmi-fc-grid--icon.rcmi-fc-grid--designed .rcmi-fc{ --rcmi-fc-icon-pad:var(--rcmi-fc-design-padding,32px); }
+/* Each heading option only styles the title when its own key is set —
+   the --title-* presence classes come from rcmiFcDesign/rcmi_fc_design. */
+.rcmi-fc-grid--icon.rcmi-fc-grid--title-size .rcmi-fc-title{
+	font-size:var(--rcmi-fc-title-size);
+	line-height:1.16;
+	letter-spacing:-.02em;
+	text-wrap:balance;
+	margin:0 0 12px;
+}
+.rcmi-fc-grid--icon.rcmi-fc-grid--title-weight .rcmi-fc-title{ font-weight:var(--rcmi-fc-title-weight); }
+.rcmi-fc-grid--icon.rcmi-fc-grid--title-weight .rcmi-fc-title strong{ font-weight:inherit; }
+.rcmi-fc-grid--icon.rcmi-fc-grid--title-case .rcmi-fc-title{ text-transform:var(--rcmi-fc-title-case); }
+.rcmi-fc-grid--icon.rcmi-fc-grid--title-color .rcmi-fc-title{ color:var(--rcmi-fc-title-color); }
+/* A per-card text color still wins over a grid heading color. */
+.rcmi-fc-grid--icon.rcmi-fc-grid--title-color .rcmi-fc[style*="--rcmi-fc-text:"] .rcmi-fc-title{ color:inherit; }
+.rcmi-fc-grid--icon.rcmi-fc-grid--designed .rcmi-fc :is(.rcmi-fc-text,.rcmi-fc-copy){
+	font-size:var(--rcmi-fc-body-size,.95rem);
+	line-height:var(--rcmi-fc-leading,inherit);
+}
+.rcmi-fc-grid--icon.rcmi-fc-grid--designed .rcmi-fc li+li{ margin-top:var(--rcmi-fc-item-gap,0); }
+.rcmi-fc-grid--icon.rcmi-fc-grid--designed .rcmi-fc li::marker{ color:var(--rcmi-fc-marker,inherit); }
+/* Bullet shapes apply to ul only — ol numbering is preserved. */
+.rcmi-fc-grid--icon.rcmi-fc-grid--bullet-disc .rcmi-fc :is(ul.rcmi-fc-text,.rcmi-fc-copy > ul){ list-style-type:disc; }
+.rcmi-fc-grid--icon.rcmi-fc-grid--bullet-circle .rcmi-fc :is(ul.rcmi-fc-text,.rcmi-fc-copy > ul){ list-style-type:circle; }
+.rcmi-fc-grid--icon.rcmi-fc-grid--bullet-square .rcmi-fc :is(ul.rcmi-fc-text,.rcmi-fc-copy > ul){ list-style-type:square; }
+.rcmi-fc-grid--icon.rcmi-fc-grid--bullet-check .rcmi-fc :is(ul.rcmi-fc-text,.rcmi-fc-copy > ul){ list-style:none; }
+.rcmi-fc-grid--icon.rcmi-fc-grid--bullet-check .rcmi-fc :is(ul.rcmi-fc-text,.rcmi-fc-copy > ul) > li::marker{ content:'\2713\0020'; }
+/* Divider: only a list that follows another element gets the rule —
+   leading lists are never divided. */
+.rcmi-fc-grid--icon.rcmi-fc-grid--divider .rcmi-fc .rcmi-fc-copy > :is(p,ul,ol) + :is(ul,ol){
+	margin-block-start:20px;
+	border-top:var(--rcmi-fc-divider-width,1px) solid var(--rcmi-fc-divider-color,#E1E4E7);
+	padding-block-start:16px;
+}
+/* Bottom-align the final list so rows of cards line up (the CTA keeps
+   its own bottom pinning outside the copy box). Works for both the mixed
+   copy wrapper and a legacy standalone list field. */
+.rcmi-fc-grid--icon.rcmi-fc-grid--bottom .rcmi-fc .rcmi-fc-copy{ display:flex; flex-direction:column; flex:1; }
+.rcmi-fc-grid--icon.rcmi-fc-grid--bottom .rcmi-fc .rcmi-fc-copy > :is(ul,ol):last-child,
+.rcmi-fc-grid--icon.rcmi-fc-grid--bottom .rcmi-fc-body > :is(ul,ol).rcmi-fc-text{ margin-top:auto; }
+/* Minimum gap before the bottom-aligned list lives on the preceding
+   element (flex sibling margins don't collapse), and only there — lists
+   mid-copy keep their normal .5em/divider spacing. */
+.rcmi-fc-grid--icon.rcmi-fc-grid--bottom .rcmi-fc .rcmi-fc-copy > :is(p,ul,ol):has(+ :is(ul,ol):last-child),
+.rcmi-fc-grid--icon.rcmi-fc-grid--bottom .rcmi-fc-body > :has(+ :is(ul,ol).rcmi-fc-text){ margin-bottom:20px; }
+/* iconRadius overrides the rounded-square icon corner when set; circle
+   and plain icons keep their own shape. */
+.rcmi-fc-grid--icon.rcmi-fc-grid--designed.rcmi-fc-grid--icon-square .rcmi-fc-icon{ border-radius:var(--rcmi-fc-icon-radius,12px); }
+/* Roomy: keep 3/4-column icon grids at two cards per row a little longer
+   (the ordinary rule collapses them at 900px; the capped flex layout is
+   driven by --rcmi-card-columns). */
+@media (min-width:561px) and (max-width:1050px){
+	.rcmi-fc-grid--icon.rcmi-fc-grid--roomy:is(.rcmi-fc-grid--cols-3,.rcmi-fc-grid--cols-4){ grid-template-columns:repeat(2,minmax(0,1fr)); }
+	.rcmi-fc-grid--icon.rcmi-fc-grid--roomy.rcmi-card-layout:is(.rcmi-fc-grid--cols-3,.rcmi-fc-grid--cols-4){ --rcmi-card-columns:2 !important; }
+}
+@media (max-width:560px){
+	.rcmi-fc-grid--icon.rcmi-fc-grid--designed .rcmi-fc{ --rcmi-fc-icon-pad:var(--rcmi-fc-design-padding,24px); }
+	.rcmi-fc-grid--icon.rcmi-fc-grid--roomy{ --rcmi-card-gap:16px; gap:16px; }
+	.rcmi-fc-grid--icon.rcmi-fc-grid--roomy .rcmi-fc{ --rcmi-fc-icon-box:46px; --rcmi-fc-icon-glyph:24px; --rcmi-fc-icon-pad:min(20px,var(--rcmi-fc-design-padding,20px)); }
+	.rcmi-fc-grid--icon.rcmi-fc-grid--roomy .rcmi-fc-icon + .rcmi-fc-body,
+	.rcmi-fc-grid--icon.rcmi-fc-grid--roomy .rcmi-fc-icon-dropdown + .rcmi-fc-body{ padding-top:14px; }
+	.rcmi-fc-grid--icon.rcmi-fc-grid--roomy.rcmi-fc-grid--title-size .rcmi-fc-title{ font-size:min(21px,var(--rcmi-fc-title-size)); }
+}
+
 /* Horizontal layout: image column left, text right. */
 .rcmi-fc-grid--layout-horizontal .rcmi-fc{ flex-direction:row; }
 .rcmi-fc-grid--layout-horizontal .rcmi-fc-media{ flex:0 0 42%; min-height:200px; }

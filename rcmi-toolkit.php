@@ -2807,6 +2807,7 @@ function rcmi_register_server_side_blocks() {
 			'iconHover'      => array( 'type' => 'string', 'default' => 'none' ),
 			'iconColor'      => array( 'type' => 'string', 'default' => '' ),
 			'iconBg'         => array( 'type' => 'string', 'default' => '' ),
+			'iconDesign'     => array( 'type' => 'object', 'default' => array() ),
 		),
 		'provides_context' => array(
 			'rcmi/fcType'    => 'cardType',
@@ -3519,6 +3520,80 @@ function rcmi_fc_body_html( $text, $text_list, $text_list_lines, $align_lines = 
 }
 
 /**
+ * Translate a feature-cards iconDesign object into opt-in wrapper classes
+ * and CSS custom properties for icon grids. Mirrors rcmiFcDesign() in
+ * src/blocks.js — strict allowlists, no arbitrary CSS output.
+ *
+ * @param array $d iconDesign attribute (only user-set keys present).
+ * @return array{class:string,vars:string}
+ */
+function rcmi_fc_design( $d ) {
+	$class = '';
+	$vars  = '';
+	if ( ! is_array( $d ) || ! $d ) {
+		return array( 'class' => $class, 'vars' => $vars );
+	}
+	if ( in_array( $d['edge'] ?? '', array( 'none', 'all', 'top', 'bottom', 'left', 'right' ), true ) ) {
+		$class .= ' rcmi-fc-grid--edge-' . $d['edge'];
+	}
+	if ( in_array( $d['shadow'] ?? '', array( 'none', 'subtle', 'medium', 'strong' ), true ) ) {
+		$class .= ' rcmi-fc-grid--shadow-' . $d['shadow'];
+	}
+	if ( in_array( $d['bullet'] ?? '', array( 'disc', 'circle', 'square', 'check' ), true ) ) {
+		$class .= ' rcmi-fc-grid--bullet-' . $d['bullet'];
+	}
+	foreach ( array( 'divider', 'bottom', 'roomy' ) as $flag ) {
+		if ( ( $d[ $flag ] ?? null ) === true ) {
+			$class .= ' rcmi-fc-grid--' . $flag;
+		}
+	}
+	// Numeric keys → clamped px vars (leading stays unitless); padding maps
+	// to --rcmi-fc-design-padding so CSS can cap it on small screens.
+	// titleSize also emits a presence class so CSS only restyles the
+	// heading when that option is set.
+	$numeric = array(
+		'border'       => array( 'border', 1, 12, true ),
+		'padding'      => array( 'design-padding', 0, 72, true ),
+		'titleSize'    => array( 'title-size', 14, 48, true ),
+		'bodySize'     => array( 'body-size', 12, 28, true ),
+		'leading'      => array( 'leading', 1, 2.2, false ),
+		'itemGap'      => array( 'item-gap', 0, 32, true ),
+		'dividerWidth' => array( 'divider-width', 1, 8, true ),
+		'iconRadius'   => array( 'icon-radius', 0, 48, true ),
+	);
+	foreach ( $numeric as $key => $spec ) {
+		if ( ! isset( $d[ $key ] ) || ! is_numeric( $d[ $key ] ) ) { continue; }
+		$n = max( $spec[1], min( $spec[2], $d[ $key ] + 0 ) );
+		$vars .= '--rcmi-fc-' . $spec[0] . ':' . $n . ( $spec[3] ? 'px' : '' ) . ';';
+		if ( 'titleSize' === $key ) {
+			$class .= ' rcmi-fc-grid--title-size';
+		}
+	}
+	if ( in_array( $d['titleWeight'] ?? null, array( 400, 600, 700, 800 ), true ) ) {
+		$vars  .= '--rcmi-fc-title-weight:' . $d['titleWeight'] . ';';
+		$class .= ' rcmi-fc-grid--title-weight';
+	}
+	if ( in_array( $d['titleCase'] ?? '', array( 'none', 'uppercase', 'capitalize', 'lowercase' ), true ) ) {
+		$vars  .= '--rcmi-fc-title-case:' . $d['titleCase'] . ';';
+		$class .= ' rcmi-fc-grid--title-case';
+	}
+	foreach ( array( 'borderColor' => 'border-color', 'titleColor' => 'title-color', 'marker' => 'marker', 'dividerColor' => 'divider-color' ) as $key => $name ) {
+		$v   = $d[ $key ] ?? '';
+		$hex = is_string( $v ) ? sanitize_hex_color( $v ) : '';
+		if ( $hex ) {
+			$vars .= '--rcmi-fc-' . $name . ':' . $hex . ';';
+			if ( 'titleColor' === $key ) {
+				$class .= ' rcmi-fc-grid--title-color';
+			}
+		}
+	}
+	if ( '' !== $class || '' !== $vars ) {
+		$class .= ' rcmi-fc-grid--designed';
+	}
+	return array( 'class' => $class, 'vars' => $vars );
+}
+
+/**
  * Normalize a feature-card Dashicon name: accepts "admin-site" or
  * "dashicons-admin-site", returns the bare slug ('' when invalid).
  *
@@ -3748,6 +3823,9 @@ function rcmi_render_feature_cards_block( $attrs, $content = '', $block = null )
 		if ( $icon_hover ) {
 			$classes .= ' rcmi-fc-grid--icon-hover-' . $icon_hover;
 		}
+		// Icon-card design system (iconDesign): opt-in classes + CSS vars.
+		$design   = rcmi_fc_design( $attrs['iconDesign'] ?? array() );
+		$classes .= $design['class'];
 		// Dashicons is not loaded on the frontend by default; enqueueing
 		// during render prints it in the footer on block themes.
 		wp_enqueue_style( 'dashicons' );
@@ -3762,7 +3840,7 @@ function rcmi_render_feature_cards_block( $attrs, $content = '', $block = null )
 
 	// Color overrides + optional card layout as CSS custom properties
 	// (inherited by the cards).
-	$vars = '--rcmi-fc-overlay-opacity:' . $opacity . ';' . ( $radius ? '--rcmi-fc-radius:' . $radius . 'px;' : '' ) . $card_layout['vars'];
+	$vars = '--rcmi-fc-overlay-opacity:' . $opacity . ';' . ( $radius ? '--rcmi-fc-radius:' . $radius . 'px;' : '' ) . $card_layout['vars'] . ( $design['vars'] ?? '' );
 	// Half-page fixed height (0 = auto; mobile always auto).
 	$half_height = max( 0, min( 2000, intval( $attrs['halfHeight'] ?? 0 ) ) );
 	if ( 'half' === $card_type && $half_height ) {

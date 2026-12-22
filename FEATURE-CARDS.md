@@ -80,7 +80,57 @@ independent **Text alignment** left/center/right (default center) (`iconAlign`/`
 → `rcmi-fc-grid--icon-align-*` / `rcmi-fc-grid--text-align-*`), plus grid
 **Icon color** and **Icon background** colors (`--rcmi-fc-icon-color`,
 `--rcmi-fc-icon-bg`; default = accent color on a 10% accent tint). Both
-link modes work as on content cards.
+link modes work as on content cards. All of these live in the **Icon
+Settings** sidebar panel, which also has **Icon corner radius** for the
+rounded-square style (0–48px, `iconDesign.iconRadius`).
+
+### Card designs (`iconDesign`)
+
+The **Card design** dropdown under Card type applies a coordinated preset —
+**Default**, **Academic**, **Modern**, **Minimal** or **UH Red** — as one
+patch of ordinary attributes (`iconStyle`, colors, radius…) plus the
+`iconDesign` object. There is no stored preset name: the dropdown derives
+the match by comparing those attributes and the `iconDesign` keys, so the
+moment you adjust anything it shows **Custom**. Presets never touch
+columns, card width/alignment, links, headings, icons or text content.
+
+Fine-grained controls (icon type only; every key is opt-in — nothing is
+emitted until set, so no `iconDesign` output means byte-identical legacy
+markup and styles):
+
+- **Card Appearance** — Card edge (none / all / top / bottom / left /
+  right; directional edges keep the subtle 1px base border and restyle
+  that side, `edge` → `rcmi-fc-grid--edge-*`, thickness `border` 1–12px →
+  `--rcmi-fc-border`, `borderColor` → `--rcmi-fc-border-color`), Card
+  shadow (none/subtle/medium/strong → `rcmi-fc-grid--shadow-*`), Card
+  padding 0–72px (`padding` → `--rcmi-fc-design-padding`), and on 3/4
+  columns **Switch to two columns at 1050px** (`roomy` →
+  `rcmi-fc-grid--roomy`: 2-up through 1050px, tighter padding/gaps and
+  smaller icons on phones).
+- **Typography** — Heading size 14–48px (`titleSize` →
+  `--rcmi-fc-title-size`), weight 400/600/700/800 (`titleWeight` →
+  `--rcmi-fc-title-weight`), capitalization (`titleCase` →
+  `--rcmi-fc-title-case`, "As typed" overrides theme uppercase), Heading
+  color (`titleColor` → `--rcmi-fc-title-color`), Text size 12–28px
+  (`bodySize` → `--rcmi-fc-body-size`) and Line height 1–2.2 (`leading` →
+  `--rcmi-fc-leading`).
+- **List Styling** — Bullet style (disc/circle/square/check →
+  `rcmi-fc-grid--bullet-*`; `ul` only, numbered lists keep numbering;
+  check uses a ✓ marker), Marker color (`marker` → `--rcmi-fc-marker`),
+  Item spacing 0–32px (`itemGap` → `--rcmi-fc-item-gap`), Divider above
+  lists (`divider` flag → `rcmi-fc-grid--divider` + `--rcmi-fc-divider-*`
+  color/width — only lists preceded by another element get the rule), and
+  Align the final list to the card bottom (`bottom` →
+  `rcmi-fc-grid--bottom` so list bottoms line up across a row).
+
+PHP (`rcmi_fc_design`) and JS (`rcmiFcDesign`) share one mapping — strict
+enums, true-only flags, hex sanitization, clamped ranges; anything else
+is dropped. Per-card **Card colors** still override the grid for a single
+card. To recreate the approved consultation-services look: a Section with
+custom background `#f6f7f8`, an icon grid at 3 columns, Card design
+**Academic**, icons welcome-write-blog / chart-bar / database /
+shield-alt / networking / art — clear any per-card background overrides
+first if the grid background should win.
 
 Icon cards use roomier padding than content cards: 32px (`--rcmi-fc-icon-pad`,
 24px at ≤560px), with a 20px gap between the icon and the copy.
